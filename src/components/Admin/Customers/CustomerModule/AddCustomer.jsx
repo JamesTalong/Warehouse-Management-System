@@ -6,10 +6,20 @@ import { domain } from "../../../../security";
 import { useSelector } from "react-redux";
 import { selectUserID } from "../../../../redux/IchthusSlice";
 
+const TERMS_OPTIONS = [
+  "30 Days",
+  "7 Days",
+  "COD",
+  "15 Days",
+  "45 Days",
+  "60 Days",
+];
+
 const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
   const currentUserID = useSelector(selectUserID);
 
   const [formData, setFormData] = useState({
+    customerCode: "",
     customerName: "",
     email: "",
     mobileNumber: "",
@@ -19,18 +29,25 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
     tinNumber: "",
     rfid: "",
     ewt: false,
+    terms: "",
+    salesman: "",
     cor: null,
   });
 
   const [imagePreview, setImagePreview] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isFetchingImage, setIsFetchingImage] = useState(false);
+
+  // Customer code duplicate check
+  const [codeStatus, setCodeStatus] = useState("idle"); // idle | checking | available | taken
+  const codeCheckTimer = useRef(null);
   const nameInputRef = useRef(null);
 
   useEffect(() => {
     const initForm = async () => {
       if (customerToEdit) {
         setFormData({
+          customerCode: customerToEdit.customerCode || "",
           customerName: customerToEdit.customerName || "",
           email: customerToEdit.email || "",
           mobileNumber: customerToEdit.mobileNumber || "",
@@ -40,8 +57,12 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
           tinNumber: customerToEdit.tinNumber || "",
           rfid: customerToEdit.rfid || "",
           ewt: customerToEdit.ewt === true,
+          terms: customerToEdit.terms || "",
+          salesman: customerToEdit.salesman || "",
           cor: null,
         });
+        // Code belongs to this customer — mark as available
+        setCodeStatus("available");
 
         try {
           setIsFetchingImage(true);
@@ -49,6 +70,13 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
             `${domain}/api/Customers/${customerToEdit.id}`,
           );
           const fullData = response.data;
+
+          setFormData((prev) => ({
+            ...prev,
+            terms: fullData.terms || fullData.Terms || prev.terms,
+            salesman: fullData.salesman || fullData.Salesman || prev.salesman,
+          }));
+
           const backendImage = fullData.cor || fullData.COR;
           if (backendImage) {
             setImagePreview(`data:image/png;base64,${backendImage}`);
@@ -56,12 +84,13 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
             setImagePreview(null);
           }
         } catch (error) {
-          console.error("Error fetching customer image details:", error);
+          console.error("Error fetching customer details:", error);
         } finally {
           setIsFetchingImage(false);
         }
       } else {
         setFormData({
+          customerCode: "",
           customerName: "",
           email: "",
           mobileNumber: "",
@@ -71,15 +100,53 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
           tinNumber: "",
           rfid: "",
           ewt: false,
+          terms: "",
+          salesman: "",
           cor: null,
         });
         setImagePreview(null);
+        setCodeStatus("idle");
         if (nameInputRef.current) nameInputRef.current.focus();
       }
     };
 
     initForm();
   }, [customerToEdit]);
+
+  // ─── Customer Code duplicate checker ─────────────────────────────────────
+  const handleCustomerCodeChange = (e) => {
+    const raw = e.target.value.toUpperCase().slice(0, 20);
+    setFormData((prev) => ({ ...prev, customerCode: raw }));
+
+    if (!raw.trim()) {
+      setCodeStatus("idle");
+      clearTimeout(codeCheckTimer.current);
+      return;
+    }
+
+    if (
+      customerToEdit &&
+      raw.trim() === (customerToEdit.customerCode || "").toUpperCase()
+    ) {
+      setCodeStatus("available");
+      return;
+    }
+
+    setCodeStatus("checking");
+    clearTimeout(codeCheckTimer.current);
+    codeCheckTimer.current = setTimeout(async () => {
+      try {
+        const excludeId = customerToEdit ? customerToEdit.id : null;
+        const url = excludeId
+          ? `${domain}/api/Customers/check-code?code=${encodeURIComponent(raw)}&excludeId=${excludeId}`
+          : `${domain}/api/Customers/check-code?code=${encodeURIComponent(raw)}`;
+        const res = await axios.get(url);
+        setCodeStatus(res.data.exists ? "taken" : "available");
+      } catch {
+        setCodeStatus("idle");
+      }
+    }, 500);
+  };
 
   const handleInputChange = (e) => {
     const { id, value } = e.target;
@@ -88,6 +155,7 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
 
   const handleTypeChange = (value) =>
     setFormData({ ...formData, customerType: value });
+
   const handleEwtChange = (value) => setFormData({ ...formData, ewt: value });
 
   const handleFileChange = async (e) => {
@@ -126,34 +194,71 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
 
   const handleFormSubmit = async (e) => {
     e.preventDefault();
+
+    if (!formData.customerCode.trim()) {
+      toast.error("Customer code is required.");
+      return;
+    }
+    if (codeStatus === "taken") {
+      toast.error(
+        "Customer code already exists. Please choose a different one.",
+      );
+      return;
+    }
+    if (codeStatus === "checking") {
+      toast.info("Still checking customer code availability, please wait.");
+      return;
+    }
+
     setIsLoading(true);
-
-    const apiUrl = `${domain}/api/Customers`;
-
-    // ✅ Inject UserID for audit trail
-    const payload = {
-      ...formData,
-      userID: currentUserID,
-    };
+    const payload = { ...formData, userID: currentUserID };
 
     try {
       if (customerToEdit) {
-        await axios.put(`${apiUrl}/${customerToEdit.id}`, payload);
+        await axios.put(
+          `${domain}/api/Customers/${customerToEdit.id}`,
+          payload,
+        );
         toast.success("Customer updated successfully");
       } else {
-        await axios.post(apiUrl, payload);
+        await axios.post(`${domain}/api/Customers`, payload);
         toast.success("Customer added successfully");
       }
       refreshData();
       onClose();
     } catch (error) {
-      console.error("Error:", error.response?.data || error.message);
+      const msg = error.response?.data?.message;
       toast.error(
-        `${customerToEdit ? "Error updating" : "Error adding"} customer.`,
+        msg ||
+          `${customerToEdit ? "Error updating" : "Error adding"} customer.`,
       );
     } finally {
       setIsLoading(false);
     }
+  };
+
+  // ─── Code status badge ────────────────────────────────────────────────────
+  const CodeBadge = () => {
+    if (codeStatus === "idle") return null;
+    if (codeStatus === "checking")
+      return (
+        <span className="text-xs text-slate-400 ml-2 animate-pulse">
+          Checking…
+        </span>
+      );
+    if (codeStatus === "available")
+      return (
+        <span className="text-xs text-green-600 ml-2 font-semibold">
+          ✓ Available
+        </span>
+      );
+    if (codeStatus === "taken")
+      return (
+        <span className="text-xs text-red-500 ml-2 font-semibold">
+          ✗ Already taken
+        </span>
+      );
+    return null;
   };
 
   const inputStyle =
@@ -165,7 +270,7 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
       {isLoading && <Loader />}
 
       <div className="relative w-full max-w-4xl bg-white rounded-xl shadow-2xl flex flex-col max-h-[90vh]">
-        {/* Sticky Header */}
+        {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-white rounded-t-xl z-10">
           <div>
             <h2 className="text-2xl font-bold text-gray-800">
@@ -196,7 +301,7 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
           </button>
         </div>
 
-        {/* Scrollable Body */}
+        {/* Body */}
         <div className="flex-1 overflow-y-auto custom-scrollbar">
           <form id="customerForm" onSubmit={handleFormSubmit}>
             {/* Hero: Customer Name */}
@@ -225,10 +330,45 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
 
             <div className="p-6 space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* Customer Type */}
-                <div className="md:col-span-2">
+                {/* ── Customer Code (manual + duplicate check) ── */}
+                <div>
+                  <label htmlFor="customerCode" className={labelStyle}>
+                    Customer Code <span className="text-red-500">*</span>
+                    <CodeBadge />
+                  </label>
+                  <input
+                    id="customerCode"
+                    type="text"
+                    placeholder="e.g., CUST-001"
+                    maxLength={20}
+                    required
+                    className={`${inputStyle} uppercase tracking-widest font-mono ${
+                      codeStatus === "taken"
+                        ? "border-red-400 ring-1 ring-red-300"
+                        : codeStatus === "available"
+                          ? "border-green-400 ring-1 ring-green-200"
+                          : ""
+                    }`}
+                    value={formData.customerCode}
+                    onChange={handleCustomerCodeChange}
+                    readOnly={!!customerToEdit}
+                    title={
+                      customerToEdit
+                        ? "Customer code cannot be changed after creation"
+                        : ""
+                    }
+                  />
+                  {customerToEdit && (
+                    <p className="text-xs text-slate-400 mt-1 italic">
+                      Customer code is locked after creation.
+                    </p>
+                  )}
+                </div>
+
+                {/* ── Customer Type ── */}
+                <div>
                   <label className={labelStyle}>Customer Type</label>
-                  <div className="flex items-center gap-6 mt-2 p-3 bg-gray-50 rounded-lg border border-gray-200">
+                  <div className="flex items-center gap-6 mt-2 p-3 bg-gray-50 rounded-lg border border-gray-200 h-[42px]">
                     {["Walk-In", "Client"].map((type) => (
                       <label
                         key={type}
@@ -249,7 +389,7 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
                   </div>
                 </div>
 
-                {/* Email */}
+                {/* ── Email ── */}
                 <div>
                   <label htmlFor="email" className={labelStyle}>
                     Email Address
@@ -264,7 +404,7 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
                   />
                 </div>
 
-                {/* Mobile */}
+                {/* ── Mobile ── */}
                 <div>
                   <label htmlFor="mobileNumber" className={labelStyle}>
                     Mobile Number
@@ -279,7 +419,7 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
                   />
                 </div>
 
-                {/* TIN */}
+                {/* ── TIN ── */}
                 <div>
                   <label htmlFor="tinNumber" className={labelStyle}>
                     TIN Number
@@ -294,7 +434,7 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
                   />
                 </div>
 
-                {/* EWT */}
+                {/* ── EWT ── */}
                 <div>
                   <label className={labelStyle}>
                     Expanded Withholding Tax (EWT)
@@ -320,7 +460,46 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
                   </div>
                 </div>
 
-                {/* Business Style */}
+                {/* ── Terms (NEW) ── */}
+                <div>
+                  <label htmlFor="terms" className={labelStyle}>
+                    Terms
+                  </label>
+                  <select
+                    id="terms"
+                    className={`mt-1 border rounded-md px-3 py-2 text-sm w-full focus:outline-none focus:ring-1 focus:ring-indigo-500 transition duration-200 bg-white shadow-sm ${
+                      !formData.terms
+                        ? "border-slate-200 text-slate-400"
+                        : "border-gray-300 text-gray-700"
+                    }`}
+                    value={formData.terms}
+                    onChange={handleInputChange}
+                  >
+                    <option value="">Select Terms</option>
+                    {TERMS_OPTIONS.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* ── Salesman (NEW) ── */}
+                <div>
+                  <label htmlFor="salesman" className={labelStyle}>
+                    Salesman
+                  </label>
+                  <input
+                    id="salesman"
+                    type="text"
+                    placeholder="e.g., Juan dela Cruz"
+                    className={inputStyle}
+                    value={formData.salesman}
+                    onChange={handleInputChange}
+                  />
+                </div>
+
+                {/* ── Business Style ── */}
                 <div>
                   <label htmlFor="businessStyle" className={labelStyle}>
                     Business Style / Company
@@ -335,7 +514,7 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
                   />
                 </div>
 
-                {/* RFID */}
+                {/* ── RFID ── */}
                 <div>
                   <label htmlFor="rfid" className={labelStyle}>
                     RFID Tag
@@ -350,7 +529,7 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
                   />
                 </div>
 
-                {/* Address */}
+                {/* ── Address ── */}
                 <div className="md:col-span-2">
                   <label htmlFor="address" className={labelStyle}>
                     Address
@@ -365,7 +544,7 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
                   ></textarea>
                 </div>
 
-                {/* COR Upload */}
+                {/* ── COR Upload ── */}
                 <div className="md:col-span-2 border-t border-gray-200 pt-6">
                   <label className="block text-lg font-bold text-gray-800 mb-2">
                     Certificate of Registration (COR)
@@ -459,7 +638,7 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
           </form>
         </div>
 
-        {/* Sticky Footer */}
+        {/* Footer */}
         <div className="px-6 py-4 border-t border-gray-200 bg-gray-50 rounded-b-xl flex justify-end gap-3 z-10">
           <button
             type="button"
@@ -471,7 +650,12 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
           <button
             type="submit"
             form="customerForm"
-            className="px-5 py-2.5 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-all shadow-md"
+            disabled={codeStatus === "taken" || codeStatus === "checking"}
+            className={`px-5 py-2.5 text-sm font-medium text-white rounded-lg transition-all shadow-md ${
+              codeStatus === "taken" || codeStatus === "checking"
+                ? "bg-indigo-300 cursor-not-allowed"
+                : "bg-indigo-600 hover:bg-indigo-700"
+            }`}
           >
             {customerToEdit ? "Save Changes" : "Create Customer"}
           </button>

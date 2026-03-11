@@ -72,6 +72,7 @@ const KNOWN_PERMISSIONS = [
   { title: "Vendors", key: "vendors" },
   { title: "Transactions", key: "transactions" },
   { title: "POS", key: "pos" },
+  { title: "Audit Logs", key: "auditLogs" },
 ];
 
 const formatDate = (dateString) => {

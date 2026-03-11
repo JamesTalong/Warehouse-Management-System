@@ -464,7 +464,7 @@ const AllLocations = () => {
                   {currentLocations.map((item) => (
                     <tr key={item.id} className="hover:bg-slate-50 transition">
                       <td className="px-6 py-4 font-bold text-slate-800">
-                        {item.locationName}
+                        {item.locationName}-{item.id}
                       </td>
                       <td className="px-6 py-4 text-xs">
                         <div className="flex flex-col">

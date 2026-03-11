@@ -58,6 +58,9 @@ import DeliveryReturns from "./components/Admin/DeliveryReturns/DeliveryReturns"
 import WelcomingPage from "./components/Admin/WelcomingPage/WelcomingPage";
 import TradeReturns from "./components/Admin/TradeReturns/TradeReturns";
 
+import Playground from "./components/Admin/APlayGround/Playground";
+import AuditLogs from "./components/Admin/AuditLogs/AuditLogs";
+
 const App = () => {
   const router = createBrowserRouter(
     createRoutesFromElements(
@@ -117,6 +120,8 @@ const App = () => {
           <Route path="transferItems" element={<TransferItems />} />
           <Route path="InventoryCost" element={<InventoryCost />} />
           <Route path="help-faq" element={<HelpFAQ />} />
+          <Route path="playground" element={<Playground />} />
+          <Route path="AuditLogs" element={<AuditLogs />} />
         </Route>
 
         {/* Redirect any other path to signin */}

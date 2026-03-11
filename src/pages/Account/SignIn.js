@@ -64,7 +64,10 @@ const SignIn = () => {
 
       const userData = response.data;
       console.log("Login successful, user data:", userData);
-
+      axios.defaults.headers.common["X-User-Id"] = userData.id;
+      if (userData.locationId) {
+        axios.defaults.headers.common["X-Location-Id"] = userData.locationId;
+      }
       dispatch(
         SET_ACTIVE_USER({
           userID: userData.id,

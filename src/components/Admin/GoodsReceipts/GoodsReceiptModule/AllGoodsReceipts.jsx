@@ -234,22 +234,22 @@ const AllGoodsReceipts = () => {
     fetchData();
   }, [fetchData]);
 
-  const deleteGoodsReceipt = async (id) => {
-    if (
-      !window.confirm(
-        "Are you sure you want to delete this Goods Receipt? \n\nThis will reverse the inventory stock.",
-      )
-    )
-      return;
-    try {
-      await axios.delete(`${domain}/api/GoodsReceipts/${id}`);
-      toast.success("Goods Receipt deleted successfully.");
-      if (expandedGR === id) setExpandedGR(null);
-      fetchData();
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Failed to delete receipt.");
-    }
-  };
+  // const deleteGoodsReceipt = async (id) => {
+  //   if (
+  //     !window.confirm(
+  //       "Are you sure you want to delete this Goods Receipt? \n\nThis will reverse the inventory stock.",
+  //     )
+  //   )
+  //     return;
+  //   try {
+  //     await axios.delete(`${domain}/api/GoodsReceipts/${id}`);
+  //     toast.success("Goods Receipt deleted successfully.");
+  //     if (expandedGR === id) setExpandedGR(null);
+  //     fetchData();
+  //   } catch (error) {
+  //     toast.error(error.response?.data?.message || "Failed to delete receipt.");
+  //   }
+  // };
 
   const openSerialModal = (serials, productName) => {
     setSerialModalData({
@@ -396,7 +396,6 @@ const AllGoodsReceipts = () => {
                     <th className="px-4 py-4">PO Reference</th>
                     <th className="px-4 py-4">Date Received</th>
                     <th className="px-4 py-4">Received By</th>
-                    <th className="px-4 py-4 text-center">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -432,7 +431,7 @@ const AllGoodsReceipts = () => {
                           </div>
                         </td>
                         <td className="px-4 py-4">{gr.receivedBy}</td>
-                        <td className="px-4 py-4">
+                        {/* <td className="px-4 py-4">
                           <div
                             className="flex items-center justify-center"
                             onClick={(e) => e.stopPropagation()}
@@ -444,7 +443,7 @@ const AllGoodsReceipts = () => {
                               <Trash2 size={18} />
                             </button>
                           </div>
-                        </td>
+                        </td> */}
                       </tr>
 
                       {expandedGR === gr.id && (
@@ -542,7 +541,7 @@ const AllGoodsReceipts = () => {
               </table>
             </div>
 
-            <div className="md:hidden">
+            {/* <div className="md:hidden">
               {currentGRs.map((gr) => (
                 <MobileGRCard
                   key={gr.id}
@@ -553,7 +552,7 @@ const AllGoodsReceipts = () => {
                   onViewSerials={openSerialModal}
                 />
               ))}
-            </div>
+            </div> */}
 
             <div className="mt-6">
               <Pagination

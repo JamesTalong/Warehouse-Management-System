@@ -15,9 +15,10 @@ import {
   Clock,
   Zap,
   ShieldCheck,
-  AlertCircle,
 } from "lucide-react";
 import { domain } from "../../../../security";
+import { useSelector } from "react-redux";
+import { selectUserID } from "../../../../redux/IchthusSlice";
 
 // --- Custom Product Selector ---
 const ProductSelector = ({
@@ -50,7 +51,7 @@ const ProductSelector = ({
   const filteredOptions = options.filter(
     (p) =>
       (p.productName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (p.itemCode || "").toLowerCase().includes(searchTerm.toLowerCase())
+      (p.itemCode || "").toLowerCase().includes(searchTerm.toLowerCase()),
   );
 
   return (
@@ -130,6 +131,7 @@ const ProductSelector = ({
 
 // --- Main Component ---
 const AddSellingPrice = ({ onClose, refreshData, itemToEdit, prefillData }) => {
+  const currentUserID = useSelector(selectUserID);
   const [pricingMode, setPricingMode] = useState("STANDARD");
 
   const [formData, setFormData] = useState({
@@ -162,8 +164,7 @@ const AddSellingPrice = ({ onClose, refreshData, itemToEdit, prefillData }) => {
         ]);
         setProducts(prodRes.data);
         setLocations(locRes.data);
-      } catch (error) {
-        console.error(error);
+      } catch {
         toast.error("Could not load reference data.");
       } finally {
         setIsLoading(false);
@@ -179,12 +180,11 @@ const AddSellingPrice = ({ onClose, refreshData, itemToEdit, prefillData }) => {
     }
     try {
       const response = await axios.get(
-        `${domain}/api/Products/${productId}/pricing-uoms`
+        `${domain}/api/Products/${productId}/pricing-uoms`,
       );
       setProductSpecificUoms(response.data);
       return response.data;
-    } catch (error) {
-      console.error(error);
+    } catch {
       return [];
     }
   };
@@ -194,7 +194,7 @@ const AddSellingPrice = ({ onClose, refreshData, itemToEdit, prefillData }) => {
     fetchUomsForProduct(product.id);
   };
 
-  // 2. Edit Mode Initialization
+  // 2. Edit Mode
   useEffect(() => {
     if (itemToEdit) {
       setPricingMode(itemToEdit.endDate ? "PROMO" : "STANDARD");
@@ -215,35 +215,31 @@ const AddSellingPrice = ({ onClose, refreshData, itemToEdit, prefillData }) => {
     }
   }, [itemToEdit]);
 
-  // 3. Prefill Data Initialization
+  // 3. Prefill
   useEffect(() => {
     if (prefillData && !itemToEdit) {
       const { productId, locationId, prefillUom, isSpecial } = prefillData;
       setPricingMode(isSpecial ? "PROMO" : "STANDARD");
-
       setFormData((prev) => ({
         ...prev,
         productId: productId || null,
         locationId: locationId || null,
         endDate: null,
       }));
-
       if (productId) {
         fetchUomsForProduct(productId).then((uoms) => {
           if (prefillUom && prefillUom !== "SPECIAL") {
             const match = uoms.find(
-              (u) => u.code === prefillUom || u.name === prefillUom
+              (u) => u.code === prefillUom || u.name === prefillUom,
             );
-            if (match) {
-              setFormData((prev) => ({ ...prev, uomId: match.id }));
-            }
+            if (match) setFormData((prev) => ({ ...prev, uomId: match.id }));
           }
         });
       }
     }
   }, [prefillData, itemToEdit]);
 
-  // 4. Handle Pricing Mode Switching
+  // 4. Mode Switch
   const handleModeChange = (mode) => {
     setPricingMode(mode);
     if (mode === "STANDARD") {
@@ -255,7 +251,7 @@ const AddSellingPrice = ({ onClose, refreshData, itemToEdit, prefillData }) => {
     }
   };
 
-  // 5. Submit
+  // 5. Submit — injects userID for audit trail
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (isLoading) return;
@@ -265,17 +261,16 @@ const AddSellingPrice = ({ onClose, refreshData, itemToEdit, prefillData }) => {
       !formData.uomId ||
       !formData.locationId ||
       !formData.vatInc
-    ) {
+    )
       return toast.warning("Please fill in all required fields.");
-    }
-    if (pricingMode === "PROMO" && !formData.endDate) {
+    if (pricingMode === "PROMO" && !formData.endDate)
       return toast.warning("Promos require an End Date.");
-    }
 
     setIsLoading(true);
 
     const payload = {
       ...formData,
+      userID: currentUserID, // ✅ audit trail
       vatInc: parseFloat(formData.vatInc) || 0,
       vatEx: parseFloat(formData.vatEx) || 0,
       reseller: parseFloat(formData.reseller) || 0,
@@ -284,11 +279,18 @@ const AddSellingPrice = ({ onClose, refreshData, itemToEdit, prefillData }) => {
         pricingMode === "STANDARD" ? null : formData.endDate?.toISOString(),
     };
 
+    // ---------------------------------------------------------
+    console.log("=== SUBMITTING PRICING DATA ===");
+    console.log("Mode:", pricingMode);
+    console.log("Raw FormData:", formData);
+    console.log("Final Payload Sent to API:", payload);
+    // ---------------------------------------------------------
+
     try {
       if (itemToEdit) {
         await axios.put(
           `${domain}/api/SellingPriceHistories/${itemToEdit.id}`,
-          payload
+          payload,
         );
         toast.success("Price updated successfully");
       } else {
@@ -298,7 +300,7 @@ const AddSellingPrice = ({ onClose, refreshData, itemToEdit, prefillData }) => {
       refreshData();
       onClose();
     } catch (error) {
-      if (error.response && error.response.status === 409) {
+      if (error.response?.status === 409) {
         toast.error(error.response.data.message);
       } else {
         toast.error("Failed to save pricing.");
@@ -319,7 +321,6 @@ const AddSellingPrice = ({ onClose, refreshData, itemToEdit, prefillData }) => {
     </label>
   );
 
-  // LOGIC FIX: IsLocked applies if we are editing OR if we prefilled the PRODUCT data
   const isLocked = !!itemToEdit || (!!prefillData && !!prefillData.productId);
   const isPromo = pricingMode === "PROMO";
 
@@ -346,20 +347,16 @@ const AddSellingPrice = ({ onClose, refreshData, itemToEdit, prefillData }) => {
           </div>
           <div>
             <h2
-              className={`text-lg font-bold ${
-                isPromo ? "text-orange-900" : "text-gray-800"
-              }`}
+              className={`text-lg font-bold ${isPromo ? "text-orange-900" : "text-gray-800"}`}
             >
               {itemToEdit
                 ? "Edit Price"
                 : isLocked
-                ? "Add Unit Price"
-                : "New Price"}
+                  ? "Add Unit Price"
+                  : "New Price"}
             </h2>
             <p
-              className={`text-xs ${
-                isPromo ? "text-orange-600" : "text-gray-500"
-              } mt-0.5`}
+              className={`text-xs ${isPromo ? "text-orange-600" : "text-gray-500"} mt-0.5`}
             >
               {isPromo
                 ? "Configure limited time offer details"
@@ -377,6 +374,7 @@ const AddSellingPrice = ({ onClose, refreshData, itemToEdit, prefillData }) => {
 
       <div className="flex-1 overflow-y-auto p-6">
         <form id="pricingForm" onSubmit={handleSubmit} className="space-y-6">
+          {/* Product / Location / UOM */}
           <div className="bg-white rounded-xl">
             <div className="grid grid-cols-12 gap-4">
               <div className="col-span-12">
@@ -396,7 +394,6 @@ const AddSellingPrice = ({ onClose, refreshData, itemToEdit, prefillData }) => {
                 </Label>
                 <select
                   required
-                  // LOGIC FIX: Disable location if Editing OR if adding a specific item from the list
                   disabled={isLocked}
                   className={`w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-green-500/20 focus:border-green-500 ${
                     isLocked
@@ -455,7 +452,7 @@ const AddSellingPrice = ({ onClose, refreshData, itemToEdit, prefillData }) => {
 
           <div className="border-t border-dashed border-gray-200"></div>
 
-          {/* DATES SECTION */}
+          {/* Dates + Mode */}
           <div
             className={`p-5 rounded-xl border ${
               isPromo
@@ -560,74 +557,44 @@ const AddSellingPrice = ({ onClose, refreshData, itemToEdit, prefillData }) => {
 
           <div className="border-t border-dashed border-gray-200"></div>
 
-          {/* MONEY SECTION */}
+          {/* Pricing */}
           <div>
-            <h3 className="text-sm font-bold text-gray-800 mb-4 flex items-center gap-2">
+            <h3 className="text-sm font-bold text-gray-800 mb-4">
               Pricing Details
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-4">
-              <div>
-                <Label required>SRP (VAT Inc)</Label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-semibold">
-                    ₱
-                  </span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    placeholder="0.00"
-                    required
-                    className="w-full pl-8 pr-3 py-2.5 bg-green-50/50 border border-green-200 rounded-lg text-sm font-bold text-gray-900 focus:ring-2 focus:ring-green-500/30 focus:border-green-500"
-                    value={formData.vatInc}
-                    onChange={(e) =>
-                      setFormData({ ...formData, vatInc: e.target.value })
-                    }
-                  />
+              {[
+                { label: "SRP (VAT Inc)", field: "vatInc", highlight: true },
+                { label: "VAT Excluded", field: "vatEx" },
+                { label: "Reseller Price", field: "reseller" },
+              ].map(({ label, field, highlight }) => (
+                <div key={field}>
+                  <Label required>{label}</Label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-semibold">
+                      ₱
+                    </span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder="0.00"
+                      required
+                      className={`w-full pl-8 pr-3 py-2.5 border rounded-lg text-sm font-bold text-gray-900 focus:ring-2 outline-none ${
+                        highlight
+                          ? "bg-green-50/50 border-green-200 focus:ring-green-500/30 focus:border-green-500"
+                          : "border-gray-300 focus:ring-green-500/20 focus:border-green-500"
+                      }`}
+                      value={formData[field]}
+                      onChange={(e) =>
+                        setFormData({ ...formData, [field]: e.target.value })
+                      }
+                    />
+                  </div>
                 </div>
-              </div>
-              <div>
-                <Label required>VAT Excluded</Label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium">
-                    ₱
-                  </span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    placeholder="0.00"
-                    required
-                    className="w-full pl-8 pr-3 py-2.5 border border-gray-300 rounded-lg text-sm"
-                    value={formData.vatEx}
-                    onChange={(e) =>
-                      setFormData({ ...formData, vatEx: e.target.value })
-                    }
-                  />
-                </div>
-              </div>
-              <div>
-                <Label required>Reseller Price</Label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium">
-                    ₱
-                  </span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    placeholder="0.00"
-                    required
-                    className="w-full pl-8 pr-3 py-2.5 border border-gray-300 rounded-lg text-sm"
-                    value={formData.reseller}
-                    onChange={(e) =>
-                      setFormData({ ...formData, reseller: e.target.value })
-                    }
-                  />
-                </div>
-              </div>
+              ))}
             </div>
-            <div className="col-span-12">
+            <div>
               <Label>Notes</Label>
               <textarea
                 className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-green-500/20 focus:border-green-500 outline-none resize-none h-20"
@@ -636,7 +603,7 @@ const AddSellingPrice = ({ onClose, refreshData, itemToEdit, prefillData }) => {
                 onChange={(e) =>
                   setFormData({ ...formData, notes: e.target.value })
                 }
-              ></textarea>
+              />
             </div>
           </div>
         </form>

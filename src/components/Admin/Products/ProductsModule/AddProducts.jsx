@@ -40,7 +40,7 @@ const AddProducts = ({ onClose, refreshData, productToEdit }) => {
     itemCode: "",
     barCode: "",
     description: "",
-    hasSerial: true,
+    hasSerial: false,
     brandId: null,
     brand: "",
     categoryId: null,

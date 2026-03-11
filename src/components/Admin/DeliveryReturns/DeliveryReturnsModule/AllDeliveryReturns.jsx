@@ -27,7 +27,7 @@ import {
   CornerDownRight,
   Clock,
   Lock,
-  RefreshCcw, // Ensure this is imported for the Reset icon
+  RefreshCcw,
 } from "lucide-react";
 
 import Loader from "../../../loader/Loader";

@@ -39,10 +39,7 @@ const NewItemsModal = ({ isOpen, onClose, locationId, refreshData }) => {
       const fetchData = async () => {
         setIsLoading(true);
         try {
-          const [statusRes, productRes] = await Promise.all([
-            axios.get(`${domain}/api/InventoryStatuses`),
-            axios.get(`${domain}/api/Products/zero-stock/${locationId}`),
-          ]);
+          const [statusRes, productRes] = await Promise.all([]);
 
           setProducts(productRes.data);
 
@@ -52,7 +49,7 @@ const NewItemsModal = ({ isOpen, onClose, locationId, refreshData }) => {
           const targetStatus = allStatuses.find(
             (s) =>
               s.name.toLowerCase() === "good" ||
-              s.name.toLowerCase() === "available"
+              s.name.toLowerCase() === "available",
           );
 
           if (targetStatus) {
@@ -155,7 +152,7 @@ const NewItemsModal = ({ isOpen, onClose, locationId, refreshData }) => {
     (p) =>
       p.productName.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (p.itemCode &&
-        p.itemCode.toLowerCase().includes(searchQuery.toLowerCase()))
+        p.itemCode.toLowerCase().includes(searchQuery.toLowerCase())),
   );
 
   return (

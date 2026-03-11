@@ -15,6 +15,7 @@ import {
   FaTags,
   FaQuestionCircle,
   FaBars,
+  FaUpload,
 } from "react-icons/fa";
 import logo from "../../Images/logo.png";
 import profile from "../../Images/profile.jpg";
@@ -64,7 +65,12 @@ const Admin = () => {
         Icon: FaChartBar,
         permissionKey: "dashboard",
       },
-
+      {
+        title: "Playground",
+        path: "playground",
+        Icon: FaChartBar,
+        permissionKey: "dashboard",
+      },
       {
         title: "Product Setup",
         Icon: FaBoxOpen,
@@ -244,6 +250,11 @@ const Admin = () => {
             path: "serial-numbers",
             permissionKey: "serialNumbers",
           },
+          {
+            title: "AuditLogs",
+            path: "AuditLogs",
+            permissionKey: "auditLogs",
+          },
         ],
       },
       {
@@ -258,6 +269,7 @@ const Admin = () => {
         Icon: FaTags,
         permissionKey: "productList",
       },
+
       {
         title: "Customers",
         path: "customers",

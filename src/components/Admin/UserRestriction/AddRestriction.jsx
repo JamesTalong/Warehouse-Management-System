@@ -94,6 +94,7 @@ const MenuStructure = [
       { title: "Back Tracking Access", permissionKey: "backTracking" },
       { title: "Stock Entry (Batches)", permissionKey: "batches" },
       { title: "Serial Numbers", permissionKey: "serialNumbers" },
+      { title: "Audit Logs", permissionKey: "auditLogs" },
     ],
   },
   {

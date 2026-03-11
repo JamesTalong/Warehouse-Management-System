@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import Loader from "../../../loader/Loader";
 import { toast } from "react-toastify";
 import axios from "axios";
@@ -6,10 +6,20 @@ import { domain } from "../../../../security";
 import { useSelector } from "react-redux";
 import { selectUserID } from "../../../../redux/IchthusSlice";
 
+const TERMS_OPTIONS = [
+  "30 Days",
+  "7 Days",
+  "COD",
+  "15 Days",
+  "45 Days",
+  "60 Days",
+];
+
 const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
   const currentUserID = useSelector(selectUserID);
 
   const [formData, setFormData] = useState({
+    vendorCode: "",
     vendorName: "",
     contactPerson: "",
     email: "",
@@ -20,6 +30,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
     tin: "",
     ewt: false,
     priceType: "",
+    terms: "",
     cor: null,
   });
 
@@ -27,10 +38,15 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [isFetchingImage, setIsFetchingImage] = useState(false);
 
+  // Vendor code duplicate check state
+  const [codeStatus, setCodeStatus] = useState("idle"); // idle | checking | available | taken
+  const codeCheckTimer = useRef(null);
+
   useEffect(() => {
     const initForm = async () => {
       if (vendorToEdit) {
         setFormData({
+          vendorCode: vendorToEdit.vendorCode || "",
           vendorName: vendorToEdit.vendorName || "",
           contactPerson: vendorToEdit.contactPerson || "",
           email: vendorToEdit.email || "",
@@ -41,8 +57,11 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
           tin: vendorToEdit.tin || "",
           ewt: vendorToEdit.ewt === true,
           priceType: vendorToEdit.priceType || "",
+          terms: vendorToEdit.terms || "",
           cor: null,
         });
+        // When editing, the current code is "available" (it belongs to this vendor)
+        setCodeStatus("available");
 
         try {
           setIsFetchingImage(true);
@@ -54,6 +73,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
           setFormData((prev) => ({
             ...prev,
             priceType: fullData.priceType || fullData.PriceType || "",
+            terms: fullData.terms || fullData.Terms || "",
           }));
 
           const backendImage = fullData.cor || fullData.COR;
@@ -63,12 +83,13 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
             setImagePreview(null);
           }
         } catch (error) {
-          console.error("Error fetching vendor image details:", error);
+          console.error("Error fetching vendor details:", error);
         } finally {
           setIsFetchingImage(false);
         }
       } else {
         setFormData({
+          vendorCode: "",
           vendorName: "",
           contactPerson: "",
           email: "",
@@ -79,14 +100,52 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
           tin: "",
           ewt: false,
           priceType: "",
+          terms: "",
           cor: null,
         });
         setImagePreview(null);
+        setCodeStatus("idle");
       }
     };
 
     initForm();
   }, [vendorToEdit]);
+
+  // ─── Vendor Code duplicate checker ───────────────────────────────────────
+  const handleVendorCodeChange = (e) => {
+    const raw = e.target.value.toUpperCase().slice(0, 20);
+    setFormData((prev) => ({ ...prev, vendorCode: raw }));
+
+    if (!raw.trim()) {
+      setCodeStatus("idle");
+      clearTimeout(codeCheckTimer.current);
+      return;
+    }
+
+    // When editing, skip check if value hasn't changed from original
+    if (
+      vendorToEdit &&
+      raw.trim() === (vendorToEdit.vendorCode || "").toUpperCase()
+    ) {
+      setCodeStatus("available");
+      return;
+    }
+
+    setCodeStatus("checking");
+    clearTimeout(codeCheckTimer.current);
+    codeCheckTimer.current = setTimeout(async () => {
+      try {
+        const excludeId = vendorToEdit ? vendorToEdit.id : null;
+        const url = excludeId
+          ? `${domain}/api/Vendors/check-code?code=${encodeURIComponent(raw)}&excludeId=${excludeId}`
+          : `${domain}/api/Vendors/check-code?code=${encodeURIComponent(raw)}`;
+        const res = await axios.get(url);
+        setCodeStatus(res.data.exists ? "taken" : "available");
+      } catch {
+        setCodeStatus("idle");
+      }
+    }, 500);
+  };
 
   const handleInputChange = (e) => {
     const { id, value } = e.target;
@@ -124,30 +183,40 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
 
   const handleFormSubmit = async (e) => {
     e.preventDefault();
+
+    if (!formData.vendorCode.trim()) {
+      toast.error("Vendor code is required.");
+      return;
+    }
+
+    if (codeStatus === "taken") {
+      toast.error("Vendor code already exists. Please choose a different one.");
+      return;
+    }
+
+    if (codeStatus === "checking") {
+      toast.info("Still checking vendor code availability, please wait.");
+      return;
+    }
+
     setIsLoading(true);
 
-    const apiUrl = `${domain}/api/Vendors`;
-
-    // ✅ Inject UserID for audit trail
-    const payload = {
-      ...formData,
-      userID: currentUserID,
-    };
+    const payload = { ...formData, userID: currentUserID };
 
     try {
       if (vendorToEdit) {
-        await axios.put(`${apiUrl}/${vendorToEdit.id}`, payload);
+        await axios.put(`${domain}/api/Vendors/${vendorToEdit.id}`, payload);
         toast.success("Vendor updated successfully");
       } else {
-        await axios.post(apiUrl, payload);
+        await axios.post(`${domain}/api/Vendors`, payload);
         toast.success("Vendor added successfully");
       }
       refreshData();
       onClose();
     } catch (error) {
-      console.error("Error:", error.response?.data || error.message);
+      const msg = error.response?.data?.message;
       toast.error(
-        `${vendorToEdit ? "Error updating" : "Error adding"} vendor.`,
+        msg || `${vendorToEdit ? "Error updating" : "Error adding"} vendor.`,
       );
     } finally {
       setIsLoading(false);
@@ -160,11 +229,35 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
       if (newWindow) {
         newWindow.document.write(
           `<body style="margin:0; display:flex; justify-content:center; align-items:center; background-color:#1a1a1a;">
-             <img src="${imagePreview}" style="max-width:100%; height:auto; box-shadow: 0 4px 6px rgba(0,0,0,0.3);" alt="COR Preview" />
+             <img src="${imagePreview}" style="max-width:100%; height:auto;" alt="COR Preview" />
            </body>`,
         );
       }
     }
+  };
+
+  // ─── Code status badge ────────────────────────────────────────────────────
+  const CodeBadge = () => {
+    if (codeStatus === "idle") return null;
+    if (codeStatus === "checking")
+      return (
+        <span className="text-xs text-slate-400 ml-2 animate-pulse">
+          Checking…
+        </span>
+      );
+    if (codeStatus === "available")
+      return (
+        <span className="text-xs text-green-600 ml-2 font-semibold">
+          ✓ Available
+        </span>
+      );
+    if (codeStatus === "taken")
+      return (
+        <span className="text-xs text-red-500 ml-2 font-semibold">
+          ✗ Already taken
+        </span>
+      );
+    return null;
   };
 
   const inputStyle =
@@ -176,7 +269,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
       {isLoading && <Loader />}
 
       <div className="relative w-full max-w-4xl bg-white rounded-xl shadow-2xl flex flex-col max-h-[90vh]">
-        {/* Sticky Header */}
+        {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-white rounded-t-xl z-10">
           <div>
             <h2 className="text-2xl font-bold text-gray-800">
@@ -207,7 +300,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
           </button>
         </div>
 
-        {/* Scrollable Body */}
+        {/* Body */}
         <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
           <form
             id="vendorForm"
@@ -215,8 +308,44 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
             className="space-y-6"
           >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Vendor Name */}
-              <div className="md:col-span-2">
+              {/* ── Vendor Code (manual input + duplicate check) ── */}
+              <div>
+                <label htmlFor="vendorCode" className={labelStyle}>
+                  Vendor Code <span className="text-red-500">*</span>
+                  <CodeBadge />
+                </label>
+                <input
+                  id="vendorCode"
+                  type="text"
+                  placeholder="e.g., VND-001"
+                  maxLength={20}
+                  required
+                  className={`${inputStyle} uppercase tracking-widest font-mono ${
+                    codeStatus === "taken"
+                      ? "border-red-400 ring-1 ring-red-300"
+                      : codeStatus === "available"
+                        ? "border-green-400 ring-1 ring-green-200"
+                        : ""
+                  }`}
+                  value={formData.vendorCode}
+                  onChange={handleVendorCodeChange}
+                  // Lock code when editing (vendor code shouldn't change after creation)
+                  readOnly={!!vendorToEdit}
+                  title={
+                    vendorToEdit
+                      ? "Vendor code cannot be changed after creation"
+                      : ""
+                  }
+                />
+                {vendorToEdit && (
+                  <p className="text-xs text-slate-400 mt-1 italic">
+                    Vendor code is locked after creation.
+                  </p>
+                )}
+              </div>
+
+              {/* ── Vendor Name ── */}
+              <div>
                 <label htmlFor="vendorName" className={labelStyle}>
                   Vendor Name <span className="text-red-500">*</span>
                 </label>
@@ -231,7 +360,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                 />
               </div>
 
-              {/* Contact Person */}
+              {/* ── Contact Person ── */}
               <div>
                 <label htmlFor="contactPerson" className={labelStyle}>
                   Contact Person
@@ -246,7 +375,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                 />
               </div>
 
-              {/* Email */}
+              {/* ── Email ── */}
               <div>
                 <label htmlFor="email" className={labelStyle}>
                   Email Address
@@ -261,7 +390,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                 />
               </div>
 
-              {/* Phone Number */}
+              {/* ── Phone ── */}
               <div>
                 <label htmlFor="phoneNumber" className={labelStyle}>
                   Phone Number
@@ -276,7 +405,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                 />
               </div>
 
-              {/* Status */}
+              {/* ── Status ── */}
               <div>
                 <label htmlFor="vendorStatus" className={labelStyle}>
                   Status
@@ -292,7 +421,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                 </select>
               </div>
 
-              {/* Price Type */}
+              {/* ── Price Type ── */}
               <div>
                 <label htmlFor="priceType" className={labelStyle}>
                   Price Type <span className="text-red-500">*</span>
@@ -318,7 +447,31 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                 </select>
               </div>
 
-              {/* TIN */}
+              {/* ── Terms (NEW) ── */}
+              <div>
+                <label htmlFor="terms" className={labelStyle}>
+                  Terms
+                </label>
+                <select
+                  id="terms"
+                  className={`mt-1 border rounded-md px-3 py-2 text-sm w-full focus:outline-none focus:ring-1 focus:ring-gray-900 transition duration-200 bg-white shadow-sm ${
+                    !formData.terms
+                      ? "border-slate-200 text-slate-400"
+                      : "border-gray-300 text-gray-700"
+                  }`}
+                  value={formData.terms}
+                  onChange={handleInputChange}
+                >
+                  <option value="">Select Terms</option>
+                  {TERMS_OPTIONS.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* ── TIN ── */}
               <div>
                 <label htmlFor="tin" className={labelStyle}>
                   Taxpayer Identification Number (TIN)
@@ -333,7 +486,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                 />
               </div>
 
-              {/* EWT */}
+              {/* ── EWT ── */}
               <div>
                 <label className={labelStyle}>
                   Expanded Withholding Tax (EWT)
@@ -366,7 +519,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                 </div>
               </div>
 
-              {/* Specialization */}
+              {/* ── Specialization ── */}
               <div className="md:col-span-2">
                 <label htmlFor="specialization" className={labelStyle}>
                   Specialization
@@ -381,7 +534,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                 />
               </div>
 
-              {/* Address */}
+              {/* ── Address ── */}
               <div className="md:col-span-2">
                 <label htmlFor="address" className={labelStyle}>
                   Business Address
@@ -396,7 +549,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                 ></textarea>
               </div>
 
-              {/* COR Upload */}
+              {/* ── COR Upload ── */}
               <div className="md:col-span-2 border-t border-gray-200 pt-6">
                 <label className="block text-lg font-bold text-gray-800 mb-2">
                   Certificate of Registration (COR)
@@ -411,7 +564,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                     <div className="flex flex-col items-center">
                       <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-orange-600 mb-2"></div>
                       <span className="text-sm text-gray-500">
-                        Loading existing image...
+                        Loading existing image…
                       </span>
                     </div>
                   </div>
@@ -428,7 +581,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                         className="w-full h-full object-contain"
                       />
                       <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-all duration-300 flex items-center justify-center">
-                        <div className="opacity-0 group-hover:opacity-100 transform translate-y-2 group-hover:translate-y-0 transition-all duration-300 bg-black/75 text-white text-sm font-medium px-4 py-2 rounded-full flex items-center gap-2">
+                        <div className="opacity-0 group-hover:opacity-100 transition-all duration-300 bg-black/75 text-white text-sm font-medium px-4 py-2 rounded-full">
                           View Full Image
                         </div>
                       </div>
@@ -453,7 +606,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                   <div className="flex items-center justify-center w-full">
                     <label
                       htmlFor="cor-upload"
-                      className="flex flex-col items-center justify-center w-full h-48 border-2 border-gray-300 border-dashed rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100 transition-colors group"
+                      className="flex flex-col items-center justify-center w-full h-48 border-2 border-gray-300 border-dashed rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100 transition-colors"
                     >
                       <div className="flex flex-col items-center justify-center pt-5 pb-6">
                         <p className="mb-2 text-sm text-gray-500">
@@ -478,7 +631,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
           </form>
         </div>
 
-        {/* Sticky Footer */}
+        {/* Footer */}
         <div className="px-6 py-4 border-t border-gray-200 bg-gray-50 rounded-b-xl flex justify-end gap-3 z-10">
           <button
             type="button"
@@ -490,7 +643,12 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
           <button
             type="submit"
             form="vendorForm"
-            className="px-5 py-2.5 text-sm font-medium text-white bg-orange-600 rounded-lg hover:bg-orange-700 transition-all shadow-md"
+            disabled={codeStatus === "taken" || codeStatus === "checking"}
+            className={`px-5 py-2.5 text-sm font-medium text-white rounded-lg transition-all shadow-md ${
+              codeStatus === "taken" || codeStatus === "checking"
+                ? "bg-orange-300 cursor-not-allowed"
+                : "bg-orange-600 hover:bg-orange-700"
+            }`}
           >
             {vendorToEdit ? "Save Changes" : "Create Vendor"}
           </button>
