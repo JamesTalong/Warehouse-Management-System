@@ -31,6 +31,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
     ewt: false,
     priceType: "",
     terms: "",
+    nonTrade: false, // ← ADD
     cor: null,
   });
 
@@ -38,8 +39,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [isFetchingImage, setIsFetchingImage] = useState(false);
 
-  // Vendor code duplicate check state
-  const [codeStatus, setCodeStatus] = useState("idle"); // idle | checking | available | taken
+  const [codeStatus, setCodeStatus] = useState("idle");
   const codeCheckTimer = useRef(null);
 
   useEffect(() => {
@@ -58,9 +58,9 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
           ewt: vendorToEdit.ewt === true,
           priceType: vendorToEdit.priceType || "",
           terms: vendorToEdit.terms || "",
+          nonTrade: vendorToEdit.nonTrade === true, // ← ADD
           cor: null,
         });
-        // When editing, the current code is "available" (it belongs to this vendor)
         setCodeStatus("available");
 
         try {
@@ -74,6 +74,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
             ...prev,
             priceType: fullData.priceType || fullData.PriceType || "",
             terms: fullData.terms || fullData.Terms || "",
+            nonTrade: fullData.nonTrade ?? fullData.NonTrade ?? false, // ← ADD
           }));
 
           const backendImage = fullData.cor || fullData.COR;
@@ -101,6 +102,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
           ewt: false,
           priceType: "",
           terms: "",
+          nonTrade: false, // ← ADD
           cor: null,
         });
         setImagePreview(null);
@@ -111,7 +113,6 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
     initForm();
   }, [vendorToEdit]);
 
-  // ─── Vendor Code duplicate checker ───────────────────────────────────────
   const handleVendorCodeChange = (e) => {
     const raw = e.target.value.toUpperCase().slice(0, 20);
     setFormData((prev) => ({ ...prev, vendorCode: raw }));
@@ -122,7 +123,6 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
       return;
     }
 
-    // When editing, skip check if value hasn't changed from original
     if (
       vendorToEdit &&
       raw.trim() === (vendorToEdit.vendorCode || "").toUpperCase()
@@ -154,6 +154,11 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
 
   const handleEwtChange = (value) => {
     setFormData({ ...formData, ewt: value });
+  };
+
+  const handleNonTradeChange = (value) => {
+    // ← ADD
+    setFormData({ ...formData, nonTrade: value });
   };
 
   const handleFileChange = async (e) => {
@@ -236,7 +241,6 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
     }
   };
 
-  // ─── Code status badge ────────────────────────────────────────────────────
   const CodeBadge = () => {
     if (codeStatus === "idle") return null;
     if (codeStatus === "checking")
@@ -308,7 +312,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
             className="space-y-6"
           >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* ── Vendor Code (manual input + duplicate check) ── */}
+              {/* ── Vendor Code ── */}
               <div>
                 <label htmlFor="vendorCode" className={labelStyle}>
                   Vendor Code <span className="text-red-500">*</span>
@@ -329,7 +333,6 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                   }`}
                   value={formData.vendorCode}
                   onChange={handleVendorCodeChange}
-                  // Lock code when editing (vendor code shouldn't change after creation)
                   readOnly={!!vendorToEdit}
                   title={
                     vendorToEdit
@@ -343,7 +346,6 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                   </p>
                 )}
               </div>
-
               {/* ── Vendor Name ── */}
               <div>
                 <label htmlFor="vendorName" className={labelStyle}>
@@ -359,7 +361,6 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                   onChange={handleInputChange}
                 />
               </div>
-
               {/* ── Contact Person ── */}
               <div>
                 <label htmlFor="contactPerson" className={labelStyle}>
@@ -374,7 +375,6 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                   onChange={handleInputChange}
                 />
               </div>
-
               {/* ── Email ── */}
               <div>
                 <label htmlFor="email" className={labelStyle}>
@@ -389,7 +389,6 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                   onChange={handleInputChange}
                 />
               </div>
-
               {/* ── Phone ── */}
               <div>
                 <label htmlFor="phoneNumber" className={labelStyle}>
@@ -404,7 +403,6 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                   onChange={handleInputChange}
                 />
               </div>
-
               {/* ── Status ── */}
               <div>
                 <label htmlFor="vendorStatus" className={labelStyle}>
@@ -420,7 +418,6 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                   <option value="Inactive">Inactive</option>
                 </select>
               </div>
-
               {/* ── Price Type ── */}
               <div>
                 <label htmlFor="priceType" className={labelStyle}>
@@ -446,8 +443,7 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                   <option value="zeroRated">Zero Rated</option>
                 </select>
               </div>
-
-              {/* ── Terms (NEW) ── */}
+              {/* ── Terms ── */}
               <div>
                 <label htmlFor="terms" className={labelStyle}>
                   Terms
@@ -470,7 +466,6 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                   ))}
                 </select>
               </div>
-
               {/* ── TIN ── */}
               <div>
                 <label htmlFor="tin" className={labelStyle}>
@@ -485,7 +480,6 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                   onChange={handleInputChange}
                 />
               </div>
-
               {/* ── EWT ── */}
               <div>
                 <label className={labelStyle}>
@@ -518,7 +512,36 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                   </label>
                 </div>
               </div>
-
+              {/* ── Non-Trade ── */} {/* ← ADD */}
+              <div>
+                <label className={labelStyle}>Non-Trade</label>
+                <div className="flex items-center gap-6 mt-3 pl-1">
+                  <label className="flex items-center cursor-pointer group">
+                    <input
+                      type="radio"
+                      name="nonTrade"
+                      className="w-4 h-4 text-orange-600 border-gray-300 focus:ring-orange-500"
+                      checked={formData.nonTrade === true}
+                      onChange={() => handleNonTradeChange(true)}
+                    />
+                    <span className="ml-2 text-sm text-gray-700 group-hover:text-gray-900">
+                      Yes
+                    </span>
+                  </label>
+                  <label className="flex items-center cursor-pointer group">
+                    <input
+                      type="radio"
+                      name="nonTrade"
+                      className="w-4 h-4 text-orange-600 border-gray-300 focus:ring-orange-500"
+                      checked={formData.nonTrade === false}
+                      onChange={() => handleNonTradeChange(false)}
+                    />
+                    <span className="ml-2 text-sm text-gray-700 group-hover:text-gray-900">
+                      No
+                    </span>
+                  </label>
+                </div>
+              </div>
               {/* ── Specialization ── */}
               <div className="md:col-span-2">
                 <label htmlFor="specialization" className={labelStyle}>
@@ -533,7 +556,6 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                   onChange={handleInputChange}
                 />
               </div>
-
               {/* ── Address ── */}
               <div className="md:col-span-2">
                 <label htmlFor="address" className={labelStyle}>
@@ -548,7 +570,6 @@ const AddVendor = ({ onClose, refreshData, vendorToEdit }) => {
                   onChange={handleInputChange}
                 ></textarea>
               </div>
-
               {/* ── COR Upload ── */}
               <div className="md:col-span-2 border-t border-gray-200 pt-6">
                 <label className="block text-lg font-bold text-gray-800 mb-2">

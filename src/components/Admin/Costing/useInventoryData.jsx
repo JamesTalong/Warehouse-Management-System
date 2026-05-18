@@ -13,6 +13,9 @@ const useInventoryData = () => {
   const [locations, setLocations] = useState(["All"]);
   const [priceType, setPriceType] = useState(PRICE_TYPES.vatEx.key);
 
+  // NEW: Added Trade Status state
+  const [tradeStatus, setTradeStatus] = useState("All");
+
   const fetchPricelists = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -28,6 +31,7 @@ const useInventoryData = () => {
         barCode: item.barCode || "",
         minStock: item.minStock || 0,
         maxStock: item.maxStock || 0,
+        nonTrade: item.nonTrade || false, // NEW: Map nonTrade field
       }));
 
       setPricelists(formattedPricelists);
@@ -60,6 +64,13 @@ const useInventoryData = () => {
       );
     }
 
+    // NEW: Apply trade filtering to the hook's filtered list
+    if (tradeStatus === "Trade") {
+      filtered = filtered.filter((pricelist) => pricelist.nonTrade === false);
+    } else if (tradeStatus === "Non-Trade") {
+      filtered = filtered.filter((pricelist) => pricelist.nonTrade === true);
+    }
+
     if (searchQuery) {
       const lowercasedQuery = searchQuery.toLowerCase();
       filtered = filtered.filter((pricelist) =>
@@ -80,7 +91,7 @@ const useInventoryData = () => {
       );
     }
     setFilteredPricelists(filtered);
-  }, [searchQuery, selectedLocation, pricelists]);
+  }, [searchQuery, selectedLocation, pricelists, tradeStatus]); // NEW: Added tradeStatus dependency
 
   return {
     pricelists,
@@ -93,7 +104,9 @@ const useInventoryData = () => {
     locations,
     priceType,
     setPriceType,
-    refreshData: fetchPricelists, // <--- ADD THIS LINE (expose the function)
+    tradeStatus, // NEW: Export tradeStatus
+    setTradeStatus, // NEW: Export setTradeStatus
+    refreshData: fetchPricelists,
   };
 };
 

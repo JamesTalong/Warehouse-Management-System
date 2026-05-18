@@ -60,15 +60,27 @@ import TradeReturns from "./components/Admin/TradeReturns/TradeReturns";
 
 import Playground from "./components/Admin/APlayGround/Playground";
 import AuditLogs from "./components/Admin/AuditLogs/AuditLogs";
+import AllShipments from "./components/Admin/Shipments/AllShipments";
+import AllCustomerCredit from "./components/Admin/CustomerCredit/AllCustomerCredit";
+import AllPersonalizedItems from "./components/Admin/PersonalizedItems/AllPersonalizedItems";
+import AllSalesOrderSettings from "./components/Admin/SalesOrderSettings/AllSalesOrderSettings";
+import AllVehicles from "./components/Admin/Vehicles/AllVehicles";
+import AllLogisticsPersonnel from "./components/Admin/LogisticsPersonnel/AllLogisticsPersonnel";
+import AllItemTypes from "./components/Admin/ItemType/AllItemTypes";
+import AllProductBOM from "./components/Admin/ProductBOM/AllProductBOM";
+import AllProduction from "./components/Admin/Production/AllProduction";
+import AllProductionTagging from "./components/Admin/Productiontagging/AllProductionTagging";
+import Warehouse from "./components/Admin/Warehouse/Warehouse";
+import AllWarehouseRequests from "./components/Admin/Warehouserequest/Allwarehouserequests";
+import AllWarehouseStock from "./components/Admin/Warehouserequest/AllWarehouseStock";
+import ActualMeasurements from "./components/Admin/ActualMeasurements/ActualMeasurements";
+import ManageAccount from "./components/Admin/ManageAccount/ManageAccount";
 
 const App = () => {
   const router = createBrowserRouter(
     createRoutesFromElements(
       <Route>
-        {/* Public Routes for Sign In/Sign Up */}
-
         <Route path="/signin" element={<SignIn />} />
-
         <Route path="/change-password" element={<ChangePassword />} />
         <Route path="/admin" element={<Admin />}>
           <Route index element={<Navigate to="WelcomingPage" />} />
@@ -97,6 +109,7 @@ const App = () => {
           <Route path="UomConversion" element={<UomConversion />} />
           <Route path="PurchaseOrders" element={<PurchaseOrders />} />
           <Route path="GoodsReceipts" element={<GoodsReceipts />} />
+          <Route path="ItemTypes" element={<AllItemTypes />} />
           <Route path="categories" element={<Categories />} />
           <Route path="categories2" element={<AllCategoriesTwo />} />
           <Route path="categories3" element={<CategoriesThree />} />
@@ -107,6 +120,7 @@ const App = () => {
           <Route path="colors" element={<ColorsComponent />} />
           <Route path="locations" element={<Locations />} />
           <Route path="product-list" element={<Products />} />
+          <Route path="ProductBOM" element={<AllProductBOM />} />
           <Route path="pricelists" element={<Pricelists />} />
           <Route path="batches" element={<Batches />} />
           <Route path="serial-numbers" element={<SerialNumbers />} />
@@ -122,6 +136,34 @@ const App = () => {
           <Route path="help-faq" element={<HelpFAQ />} />
           <Route path="playground" element={<Playground />} />
           <Route path="AuditLogs" element={<AuditLogs />} />
+          <Route path="AllShipments" element={<AllShipments />} />
+          <Route path="AllCustomerCredit" element={<AllCustomerCredit />} />
+          <Route path="AllProduction" element={<AllProduction />} />
+          <Route
+            path="AllProductionTagging"
+            element={<AllProductionTagging />}
+          />
+          <Route
+            path="AllPersonalizedItems"
+            element={<AllPersonalizedItems />}
+          />
+          <Route
+            path="AllSalesOrderSettings"
+            element={<AllSalesOrderSettings />}
+          />
+          <Route path="AllVehicles" element={<AllVehicles />} />
+          <Route
+            path="AllLogisticsPersonnel"
+            element={<AllLogisticsPersonnel />}
+          />
+          <Route path="warehouses" element={<Warehouse />} />
+          <Route
+            path="Allwarehouserequests"
+            element={<AllWarehouseRequests />}
+          />
+          <Route path="AllWarehouseStock" element={<AllWarehouseStock />} />
+          <Route path="ActualMeasurements" element={<ActualMeasurements />} />
+          <Route path="manage-account" element={<ManageAccount />} />
         </Route>
 
         {/* Redirect any other path to signin */}

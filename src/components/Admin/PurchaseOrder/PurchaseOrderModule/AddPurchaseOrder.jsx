@@ -65,6 +65,7 @@ const AddItemModal = ({ isOpen, onClose, onSelectOption }) => {
 const AddPurchaseOrder = ({ onClose, refreshData, poToEdit }) => {
   const [formData, setFormData] = useState({
     poNumber: "Draft",
+    manualPoNumber: "", // <--- NEW FIELD STATE
     creationDate: new Date().toISOString().split("T")[0],
     expectedDeliveryDate: "",
     status: "Draft",
@@ -74,11 +75,12 @@ const AddPurchaseOrder = ({ onClose, refreshData, poToEdit }) => {
     approverId: "",
     shippingCost: 0,
     currency: "PHP",
-    paymentTerms: "Due on Receipt",
+    paymentTerms: "CASH", // Changed default to CASH
     grandTotal: 0,
     purchaseOrderLineItems: [],
     hasVat: false,
     hasEwt: false,
+    isNonTrade: false,
     vatAmount: 0,
     ewtAmount: 0,
     vatableAmount: 0,
@@ -97,16 +99,38 @@ const AddPurchaseOrder = ({ onClose, refreshData, poToEdit }) => {
   const labelStyles = "block text-sm font-medium text-gray-700 mb-1";
   const readOnlyInputStyles = `${inputStyles} bg-gray-100 cursor-not-allowed`;
 
+  // Helper to fetch filtered products from NEW Backend Endpoint
+  const fetchFilteredProducts = async (isNonTradeFlag) => {
+    try {
+      const response = await axios.get(
+        `${domain}/api/Products/by-trade-status?isNonTrade=${isNonTradeFlag}`,
+      );
+      const formattedProducts = response.data.map((item) => ({
+        value: item.id,
+        label: `${item.productName} - ${item.itemCode}`,
+        unitPrice: 0,
+        unitOfMeasureId: item.purchaseUomId,
+      }));
+      setProductOptions(formattedProducts);
+    } catch (error) {
+      console.error("Error fetching filtered products:", error);
+      toast.error("Failed to load products.");
+    }
+  };
+
   useEffect(() => {
     const fetchInitialData = async () => {
       setIsLoading(true);
       try {
-        const [locationsRes, vendorsRes, uomRes, productsRes, approversRes] =
+        const initialIsNonTrade = poToEdit
+          ? poToEdit.isNonTrade || false
+          : false;
+
+        const [locationsRes, vendorsRes, uomRes, approversRes] =
           await Promise.all([
             axios.get(`${domain}/api/Locations`),
             axios.get(`${domain}/api/Vendors`),
             axios.get(`${domain}/api/UnitOfMeasurements`),
-            axios.get(`${domain}/api/Products`),
             axios.get(`${domain}/api/Approvers`),
           ]);
 
@@ -115,13 +139,8 @@ const AddPurchaseOrder = ({ onClose, refreshData, poToEdit }) => {
         setUnitOfMeasures(uomRes.data);
         setApprovers(approversRes.data);
 
-        const formattedProducts = productsRes.data.map((item) => ({
-          value: item.id,
-          label: `${item.productName} - ${item.itemCode}`,
-          unitPrice: 0,
-          unitOfMeasureId: item.purchaseUomId,
-        }));
-        setProductOptions(formattedProducts);
+        // Fetch products specifically for the initial trade status
+        await fetchFilteredProducts(initialIsNonTrade);
       } catch (error) {
         toast.error("Failed to load form data.");
         console.error("Error fetching initial data:", error);
@@ -130,13 +149,24 @@ const AddPurchaseOrder = ({ onClose, refreshData, poToEdit }) => {
       }
     };
     fetchInitialData();
-  }, []);
+  }, [poToEdit]);
 
   useEffect(() => {
     if (poToEdit) {
+      // Safely map older database terms into the new exact string formats
+      let mappedPaymentTerms = poToEdit.paymentTerms || "CASH";
+      if (mappedPaymentTerms === "Due on Receipt") mappedPaymentTerms = "CASH";
+      if (mappedPaymentTerms === "Net 15")
+        mappedPaymentTerms = "Credit Terms: 15 Days";
+      if (mappedPaymentTerms === "Net 30")
+        mappedPaymentTerms = "Credit Terms: 30 Days";
+      if (mappedPaymentTerms === "Net 60")
+        mappedPaymentTerms = "Credit Terms: 60 Days";
+
       setFormData({
         ...poToEdit,
         poNumber: poToEdit.poNumber || "Draft",
+        manualPoNumber: poToEdit.manualPoNumber || "", // <--- BINDING NEW FIELD IF EDITING
         creationDate: poToEdit.creationDate
           ? poToEdit.creationDate.split("T")[0]
           : new Date().toISOString().split("T")[0],
@@ -148,9 +178,10 @@ const AddPurchaseOrder = ({ onClose, refreshData, poToEdit }) => {
         approverId: poToEdit.approverId || "",
         shippingCost: poToEdit.shippingCost || 0,
         currency: poToEdit.currency || "PHP",
-        paymentTerms: poToEdit.paymentTerms || "Due on Receipt",
+        paymentTerms: mappedPaymentTerms,
         hasVat: poToEdit.vat !== null && poToEdit.vat > 0,
         hasEwt: poToEdit.ewt !== null && poToEdit.ewt > 0,
+        isNonTrade: poToEdit.isNonTrade || false,
         vatAmount: poToEdit.vat || 0,
         ewtAmount: poToEdit.ewt || 0,
         purchaseOrderLineItems: poToEdit.purchaseOrderLineItems.map((item) => ({
@@ -171,17 +202,10 @@ const AddPurchaseOrder = ({ onClose, refreshData, poToEdit }) => {
     }
   }, [poToEdit]);
 
-  // Updated to include LocationID
   const fetchRecommendedPrice = async (vendorId, productId, locationId) => {
     if (!vendorId || !productId) return 0;
-
     let url = `${domain}/api/PurchasePriceHistories/recommendation?vendorId=${vendorId}&productId=${productId}`;
-
-    // Pass the location ID if it exists
-    if (locationId) {
-      url += `&locationId=${locationId}`;
-    }
-
+    if (locationId) url += `&locationId=${locationId}`;
     try {
       const response = await axios.get(url);
       return response.data.price || 0;
@@ -189,6 +213,14 @@ const AddPurchaseOrder = ({ onClose, refreshData, poToEdit }) => {
       console.error("Error fetching recommended price:", error);
       return 0;
     }
+  };
+
+  const handleNonTradeToggle = async (e) => {
+    const isNonTrade = e.target.checked;
+    setFormData((prev) => ({ ...prev, isNonTrade }));
+
+    // Fetch products corresponding to the toggled status
+    await fetchFilteredProducts(isNonTrade);
   };
 
   const handleHeaderChange = async (e) => {
@@ -199,20 +231,25 @@ const AddPurchaseOrder = ({ onClose, refreshData, poToEdit }) => {
       const selectedVendor = vendors.find((v) => v.id === parseInt(value));
       const autoVat = selectedVendor?.priceType === "vatInc";
       const autoEwt = selectedVendor?.ewt === true;
+      const autoNonTrade = selectedVendor?.nonTrade === true;
 
       setFormData((prev) => ({
         ...prev,
         [id]: value,
         hasVat: autoVat,
         hasEwt: autoEwt,
+        isNonTrade: autoNonTrade, // Auto switch the PO type based on vendor
       }));
 
-      // Re-fetch prices using NEW Vendor + EXISTING Location
+      // Fetch appropriate products if Vendor triggers a type switch
+      if (formData.isNonTrade !== autoNonTrade) {
+        await fetchFilteredProducts(autoNonTrade);
+      }
+
       const currentItems = [...formData.purchaseOrderLineItems];
       const updatedItems = await Promise.all(
         currentItems.map(async (item) => {
           if (item.productId && !item.isCustom) {
-            // Pass formData.locationId
             const recPrice = await fetchRecommendedPrice(
               value,
               item.productId,
@@ -237,17 +274,15 @@ const AddPurchaseOrder = ({ onClose, refreshData, poToEdit }) => {
         purchaseOrderLineItems: updatedItems,
       }));
     }
-    // SCENARIO 2: LOCATION CHANGED (This is what you asked for)
+    // SCENARIO 2: LOCATION CHANGED
     else if (id === "locationId") {
       setFormData((prev) => ({ ...prev, [id]: value }));
 
-      // If we have a Vendor selected, re-fetch prices using EXISTING Vendor + NEW Location
       if (formData.vendorId) {
         const currentItems = [...formData.purchaseOrderLineItems];
         const updatedItems = await Promise.all(
           currentItems.map(async (item) => {
             if (item.productId && !item.isCustom) {
-              // Pass 'value' (the new Location ID)
               const recPrice = await fetchRecommendedPrice(
                 formData.vendorId,
                 item.productId,
@@ -273,7 +308,6 @@ const AddPurchaseOrder = ({ onClose, refreshData, poToEdit }) => {
         }));
       }
     } else {
-      // Standard update for other fields
       setFormData((prev) => ({ ...prev, [id]: value }));
     }
   };
@@ -368,7 +402,6 @@ const AddPurchaseOrder = ({ onClose, refreshData, poToEdit }) => {
       let recPrice = 0;
 
       if (formData.vendorId) {
-        // Updated to pass formData.locationId
         recPrice = await fetchRecommendedPrice(
           formData.vendorId,
           lineItem.productId,
@@ -556,6 +589,15 @@ const AddPurchaseOrder = ({ onClose, refreshData, poToEdit }) => {
     false,
   ).subtotal;
 
+  // Determine standard vs credit selection for rendering dynamic form fields
+  // If the term starts with "Credit Terms", we know it's a credit term.
+  const isCreditTerm = formData.paymentTerms?.startsWith("Credit Terms");
+
+  // The main dropdown will show "Credit Terms" if a credit term is active
+  const mainPaymentValue = isCreditTerm
+    ? "Credit Terms"
+    : formData.paymentTerms;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4">
       <AddItemModal
@@ -603,6 +645,22 @@ const AddPurchaseOrder = ({ onClose, refreshData, poToEdit }) => {
                   className={readOnlyInputStyles}
                 />
               </div>
+
+              {/* --- NEW FIELD: MANUAL PO NUMBER --- */}
+              <div>
+                <label htmlFor="manualPoNumber" className={labelStyles}>
+                  Manual PO Number
+                </label>
+                <input
+                  id="manualPoNumber"
+                  type="text"
+                  value={formData.manualPoNumber}
+                  onChange={handleHeaderChange}
+                  className={inputStyles}
+                  placeholder="Enter Manual PO Number"
+                />
+              </div>
+
               <div>
                 <label htmlFor="locationId" className={labelStyles}>
                   Location <span className="text-red-500">*</span>
@@ -685,24 +743,42 @@ const AddPurchaseOrder = ({ onClose, refreshData, poToEdit }) => {
                   className={inputStyles}
                 />
               </div>
-              <div>
-                <label htmlFor="status" className={labelStyles}>
-                  Status
-                </label>
-                <input
-                  value={formData.status}
-                  readOnly
-                  className={readOnlyInputStyles}
-                />
-              </div>
             </div>
           </div>
 
           <div className="rounded-lg border bg-white">
             <div className="flex items-center justify-between p-6 border-b">
-              <h3 className="text-lg font-medium leading-6 text-gray-900">
-                Line Items
-              </h3>
+              <div className="flex items-center space-x-6">
+                <h3 className="text-lg font-medium leading-6 text-gray-900">
+                  Line Items
+                </h3>
+
+                {/* --- NON-TRADE TOGGLE Added Here --- */}
+                <label className="flex items-center space-x-2 cursor-pointer bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-200">
+                  <div className="relative">
+                    <input
+                      type="checkbox"
+                      checked={formData.isNonTrade}
+                      onChange={handleNonTradeToggle}
+                      className="sr-only"
+                    />
+                    <div
+                      className={`block w-10 h-6 rounded-full transition ${
+                        formData.isNonTrade ? "bg-amber-500" : "bg-gray-300"
+                      }`}
+                    ></div>
+                    <div
+                      className={`absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition transform ${
+                        formData.isNonTrade ? "translate-x-4" : ""
+                      }`}
+                    ></div>
+                  </div>
+                  <span className="text-xs font-bold text-gray-700">
+                    Non-Trade Products Only
+                  </span>
+                </label>
+              </div>
+
               <button
                 type="button"
                 onClick={addLineItem}
@@ -765,7 +841,11 @@ const AddPurchaseOrder = ({ onClose, refreshData, poToEdit }) => {
                               <Select
                                 isClearable
                                 options={productOptions}
-                                placeholder="Select a product..."
+                                placeholder={
+                                  formData.isNonTrade
+                                    ? "Select non-trade product..."
+                                    : "Select trade product..."
+                                }
                                 value={
                                   productOptions.find(
                                     (opt) => opt.value === item.productId,
@@ -910,20 +990,75 @@ const AddPurchaseOrder = ({ onClose, refreshData, poToEdit }) => {
               </div>
               <div className="grid grid-cols-2 gap-6">
                 <div className="rounded-lg border bg-white p-6">
-                  <label htmlFor="paymentTerms" className={labelStyles}>
+                  <label htmlFor="mainPaymentTerm" className={labelStyles}>
                     Payment Terms
                   </label>
                   <select
-                    id="paymentTerms"
-                    value={formData.paymentTerms}
-                    onChange={handleHeaderChange}
+                    id="mainPaymentTerm"
+                    value={mainPaymentValue}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === "Credit Terms") {
+                        // Default to 30 Days and save it in the full specific format
+                        handleHeaderChange({
+                          target: {
+                            id: "paymentTerms",
+                            value: "Credit Terms: 30 Days",
+                          },
+                        });
+                      } else {
+                        handleHeaderChange({
+                          target: { id: "paymentTerms", value: val },
+                        });
+                      }
+                    }}
                     className={inputStyles}
                   >
-                    <option>Due on Receipt</option>
-                    <option>Net 30</option>
-                    <option>Net 15</option>
-                    <option>Net 60</option>
+                    <option value="Advance Payment">Advance Payment</option>
+                    <option value="CASH">CASH</option>
+                    <option value="COD">COD</option>
+                    <option value="Credit Terms">Credit Terms</option>
+                    {/* Fallback to display older database terms if they don't match the list */}
+                    {![
+                      "Advance Payment",
+                      "CASH",
+                      "COD",
+                      "Credit Terms",
+                    ].includes(mainPaymentValue) && (
+                      <option value={mainPaymentValue}>
+                        {mainPaymentValue}
+                      </option>
+                    )}
                   </select>
+
+                  {/* Sub-dropdown shown only when a Credit Term is active */}
+                  {isCreditTerm && (
+                    <div className="mt-4 animate-fade-in">
+                      <label htmlFor="paymentTermsSub" className={labelStyles}>
+                        Credit Term Duration
+                      </label>
+                      <select
+                        id="paymentTermsSub"
+                        value={formData.paymentTerms.replace(
+                          "Credit Terms: ",
+                          "",
+                        )}
+                        onChange={(e) => {
+                          handleHeaderChange({
+                            target: {
+                              id: "paymentTerms",
+                              value: `Credit Terms: ${e.target.value}`,
+                            },
+                          });
+                        }}
+                        className={inputStyles}
+                      >
+                        <option value="15 Days">15 Days</option>
+                        <option value="30 Days">30 Days</option>
+                        <option value="60 Days">60 Days</option>
+                      </select>
+                    </div>
+                  )}
                 </div>
                 <div className="rounded-lg border bg-white p-6">
                   <label htmlFor="currency" className={labelStyles}>

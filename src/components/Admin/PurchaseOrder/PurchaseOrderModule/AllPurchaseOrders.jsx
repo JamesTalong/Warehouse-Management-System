@@ -41,7 +41,7 @@ import Loader from "../../../loader/Loader";
 import AddPurchaseOrder from "./AddPurchaseOrder";
 import Pagination from "../../Pagination";
 import RejectItemModal from "./RejectItemModal";
-import { domain } from "../../../../security";
+import { domain, domainAccounting } from "../../../../security";
 import ViewRejectionModal from "./ViewRejectionModal";
 import PrintPurchaseOrder from "./PrintPurchaseOrder";
 import POApprovalActions from "./POApprovalActions";
@@ -152,7 +152,7 @@ const StatusBadge = ({ status }) => {
 };
 
 // ─────────────────────────────────────────────────────────────
-// HISTORY MODAL — shows archived (soft-deleted) POs
+// HISTORY MODAL
 // ─────────────────────────────────────────────────────────────
 
 const POHistoryModal = ({ isOpen, onClose, currentUserId, onRestored }) => {
@@ -160,7 +160,7 @@ const POHistoryModal = ({ isOpen, onClose, currentUserId, onRestored }) => {
   const [stagingHistory, setStagingHistory] = useState([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
-  const [historyTab, setHistoryTab] = useState("live"); // "live" | "drafts"
+  const [historyTab, setHistoryTab] = useState("live");
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(6);
 
@@ -200,9 +200,7 @@ const POHistoryModal = ({ isOpen, onClose, currentUserId, onRestored }) => {
       await axios.put(
         endpoint,
         { userID: currentUserId },
-        {
-          headers: { "Content-Type": "application/json" },
-        },
+        { headers: { "Content-Type": "application/json" } },
       );
       toast.success("Purchase Order restored successfully!");
       fetchHistory();
@@ -228,7 +226,6 @@ const POHistoryModal = ({ isOpen, onClose, currentUserId, onRestored }) => {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden">
-        {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white shrink-0">
           <div className="flex items-center gap-3">
             <div className="p-2 bg-slate-100 rounded-xl">
@@ -251,7 +248,6 @@ const POHistoryModal = ({ isOpen, onClose, currentUserId, onRestored }) => {
           </button>
         </div>
 
-        {/* Sub tabs + Search */}
         <div className="px-6 pt-4 pb-3 border-b border-slate-100 shrink-0 space-y-3">
           <div className="flex gap-1 p-1 bg-slate-100 rounded-xl w-fit">
             {[
@@ -289,7 +285,6 @@ const POHistoryModal = ({ isOpen, onClose, currentUserId, onRestored }) => {
           </div>
         </div>
 
-        {/* Content */}
         <div className="flex-1 overflow-y-auto p-6 bg-slate-50/50">
           {loading ? (
             <div className="flex justify-center py-16">
@@ -302,9 +297,6 @@ const POHistoryModal = ({ isOpen, onClose, currentUserId, onRestored }) => {
               </div>
               <p className="text-slate-500 font-medium">
                 No archived records found.
-              </p>
-              <p className="text-slate-400 text-sm mt-1">
-                Soft-deleted POs will appear here.
               </p>
             </div>
           ) : (
@@ -326,29 +318,10 @@ const POHistoryModal = ({ isOpen, onClose, currentUserId, onRestored }) => {
                             {displayNumber}
                           </span>
                           <StatusBadge status={item.status} />
-                          {item.rejectionReason && (
-                            <span className="text-xs text-red-500 bg-red-50 border border-red-100 px-2 py-0.5 rounded-full">
-                              Reason: {item.rejectionReason}
-                            </span>
-                          )}
                         </div>
                         <p className="text-sm text-slate-500 font-medium truncate">
                           {item.vendorName || "Unknown Vendor"}
                         </p>
-                        <div className="flex items-center gap-4 mt-2 text-xs text-slate-400 flex-wrap">
-                          <span className="flex items-center gap-1">
-                            <MapPin size={10} />{" "}
-                            {item.location || "No location"}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <Calendar size={10} /> Created:{" "}
-                            {formatDate(item.creationDate)}
-                          </span>
-                          <span className="flex items-center gap-1 text-orange-400">
-                            <Archive size={10} /> Archived:{" "}
-                            {formatDate(item.deletedDate)}
-                          </span>
-                        </div>
                       </div>
                       <div className="flex flex-col items-end gap-2 shrink-0">
                         <span className="font-bold text-slate-800 text-sm">
@@ -365,7 +338,6 @@ const POHistoryModal = ({ isOpen, onClose, currentUserId, onRestored }) => {
                   </div>
                 );
               })}
-
               <div className="pt-2">
                 <Pagination
                   itemsPerPage={itemsPerPage}
@@ -396,8 +368,11 @@ const MobilePOCard = ({
   onPrint,
   currentUserId,
   refreshData,
+  onLogAccounting,
+  loggedAccountingPOs,
 }) => {
   const originalTotal = calculateOriginalTotal(po);
+  const isLogged = loggedAccountingPOs?.has(po.poNumber);
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm hover:shadow-md transition-shadow duration-200 mb-3 overflow-hidden">
@@ -509,6 +484,7 @@ const MobilePOCard = ({
             >
               <Printer size={14} /> Print
             </button>
+
             {po.isStaging ? (
               <div className="flex-1">
                 <POApprovalActions
@@ -521,6 +497,27 @@ const MobilePOCard = ({
               </div>
             ) : (
               <>
+                {po.status === "Closed" && (
+                  <button
+                    onClick={() => onLogAccounting(po)}
+                    disabled={isLogged}
+                    className={`flex-1 py-2 rounded-lg text-xs font-bold border flex items-center justify-center gap-1.5 ${
+                      isLogged
+                        ? "bg-gray-100 text-gray-400 cursor-not-allowed border-gray-200"
+                        : "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 shadow-sm"
+                    }`}
+                  >
+                    {isLogged ? (
+                      <>
+                        <CheckCircle size={14} /> Logged
+                      </>
+                    ) : (
+                      <>
+                        <FileText size={14} /> Accounting PO
+                      </>
+                    )}
+                  </button>
+                )}
                 {po.status !== "Closed" &&
                   !po.status?.toLowerCase().includes("partially") && (
                     <button
@@ -554,7 +551,7 @@ const MobilePOCard = ({
 
 const AllPurchaseOrders = () => {
   const currentUserId = useSelector(selectUserID);
-  const userLocationId = useSelector(selectLocationId); // Get user location ID from Redux
+  const userLocationId = useSelector(selectLocationId);
 
   const [poData, setPoData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -576,42 +573,30 @@ const AllPurchaseOrders = () => {
   });
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [itemToView, setItemToView] = useState(null);
-  const [allLocationsList, setAllLocationsList] = useState([]); // Store all locations to map ID to Name
+  const [allLocationsList, setAllLocationsList] = useState([]);
+
+  // Tracks poNumbers that have been synced to the Accounting API
+  const [loggedAccountingPOs, setLoggedAccountingPOs] = useState(new Set());
 
   const [printData, setPrintData] = useState(null);
   const printPORef = useRef();
 
-  // Create unique list of locations from the MASTER list (allLocationsList)
-  // This ensures that even if a location has 0 POs, it still appears in the dropdown
   const locations = useMemo(() => {
     if (allLocationsList.length === 0) return ["All"];
-
-    // Extract names and sort alphabetically
     const locNames = allLocationsList.map((l) => l.locationName).sort();
-
-    // Remove duplicates if any (though IDs should be unique)
     const uniqueNames = [...new Set(locNames)];
-
-    // Place "All" at the BOTTOM
     return [...uniqueNames, "All"];
   }, [allLocationsList]);
 
-  // Set default location based on User's Location ID
   useEffect(() => {
-    // Only run if we have loaded the master list and haven't set a location yet
     if (allLocationsList.length > 0 && selectedLocation === "") {
-      console.log("Location ID:", userLocationId);
-
       if (userLocationId) {
-        // Match the ID to the Name from the master list
         const userLoc = allLocationsList.find(
           (l) => l.id === parseInt(userLocationId),
         );
-
         if (userLoc) {
           setSelectedLocation(userLoc.locationName);
         } else {
-          // If ID not found in list, fallback
           setSelectedLocation("All");
         }
       } else {
@@ -630,14 +615,14 @@ const AllPurchaseOrders = () => {
     setTimeout(() => handlePrintPO(), 300);
   };
 
-  // ── Fetch ──────────────────────────────────────────────────
+  // ── Fetch Orders & Fetch Synced Accounting Status ─────────
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
       const [liveResponse, stagingResponse, locResponse] = await Promise.all([
         axios.get(`${domain}/api/PurchaseOrderHeaders`),
         axios.get(`${domain}/api/PurchaseOrderStaging`),
-        axios.get(`${domain}/api/Locations`), // Fetch locations to map ID to Name
+        axios.get(`${domain}/api/Locations`),
       ]);
 
       setAllLocationsList(locResponse.data);
@@ -655,6 +640,23 @@ const AllPurchaseOrders = () => {
         purchaseOrderLineItems: draft.purchaseOrderLineItems || [],
       }));
       setPoData([...stagingOrders, ...liveOrders].sort((a, b) => b.id - a.id));
+
+      // Fetch Accounting records to see what is already posted
+      try {
+        const accountingRes = await axios.get(
+          `${domainAccounting}/api/PurchaseOrder`,
+        );
+        // Handle common API array response formats
+        const records = Array.isArray(accountingRes.data)
+          ? accountingRes.data
+          : Array.isArray(accountingRes.data?.items)
+            ? accountingRes.data.items
+            : [];
+        const synced = new Set(records.map((p) => p.poNumber).filter(Boolean));
+        setLoggedAccountingPOs(synced);
+      } catch (accError) {
+        console.warn("Could not fetch synced POs from accounting:", accError);
+      }
     } catch {
       toast.error("Failed to fetch purchase orders.");
     } finally {
@@ -666,7 +668,155 @@ const AllPurchaseOrders = () => {
     fetchData();
   }, [fetchData]);
 
-  // ── Reject ─────────────────────────────────────────────────
+  // ── POST TO ACCOUNTING ─────────────────────────────────────
+  // ── POST TO ACCOUNTING ─────────────────────────────────────
+  const handleLogAccountingPO = async (po) => {
+    if (!po || loggedAccountingPOs.has(po.poNumber)) return;
+
+    // Calculate Subtotal exactly based on line item inputs
+    const currentSubtotal = po.purchaseOrderLineItems.reduce((acc, item) => {
+      const qty = item.orderedQuantity || item.quantity || 0;
+      return acc + qty * (item.unitPrice || 0);
+    }, 0);
+
+    const poPayload = [
+      {
+        poNumber: po.poNumber || "",
+        vendorId: po.vendorDetails?.vendorCode || po.vendor || "",
+        // vendorId: so.vendorCode || so.vendorCode?.toString() || "",
+        poDate: po.creationDate
+          ? new Date(po.creationDate).toISOString()
+          : new Date().toISOString(),
+        paymentTerms: po.paymentTerms || "",
+        currency: po.currency || "PHP",
+        status: po.status || "",
+        subTotal: Number(currentSubtotal) || 0,
+        totalDiscount: 0,
+        taxAmount: Number(po.vat) || 0,
+        totalAmount: Number(po.grandTotal) || 0,
+        reference: po.poNumber || "",
+        notes: po.internalNotes || "",
+        createdDate: new Date().toISOString(),
+        createdBy: currentUserId || 0,
+        purchaseOrderDetails: po.purchaseOrderLineItems.map((item) => {
+          const qty = item.orderedQuantity || item.quantity || 0;
+          const itemSubtotal = qty * (item.unitPrice || 0);
+
+          return {
+            purchaseOrderHeaderId: po.id || 0,
+            itemCode: item.productName || item.productId?.toString() || "",
+            quantity: Number(qty),
+            taxationCodeId: 0,
+            unitPrice: Number(item.unitPrice) || 0,
+            subTotal: Number(itemSubtotal),
+            totalDiscount: 0,
+            taxAmount: 0,
+            totalAmount: Number(itemSubtotal),
+            notes: "",
+          };
+        }),
+      },
+    ];
+
+    try {
+      // 1. POST the bulk PO payload
+      await axios.post(`${domainAccounting}/api/PurchaseOrder/bulk`, poPayload);
+
+      // 2. Fetch all Goods Receipts for this PO from Main System
+      let receipts = [];
+      try {
+        const grResponse = await axios.get(
+          `${domain}/api/GoodsReceipts/byPo/${po.id}`,
+        );
+        receipts = grResponse.data || [];
+      } catch (grError) {
+        console.warn(
+          `Failed to fetch GRs for PO ${po.id}, continuing to sync PO anyway...`,
+          grError,
+        );
+      }
+
+      // 3. Format and POST Goods Receipts to Accounting (If any exist)
+      if (receipts.length > 0) {
+        const grPayload = receipts.map((gr) => {
+          let totalAmount = 0;
+
+          const goodReceiptDetails = (gr.lines || []).map((line) => {
+            // Find the corresponding PO Line to pull unit price and ordered quantities
+            const poLine =
+              po.purchaseOrderLineItems.find(
+                (pItem) =>
+                  pItem.productId === line.productId ||
+                  pItem.productName === line.product?.productName,
+              ) || {};
+
+            const unitPrice = Number(poLine.unitPrice || 0);
+            const orderedQty = Number(
+              poLine.orderedQuantity || poLine.quantity || 0,
+            );
+            const receivedQty = Number(line.quantityReceived || 0);
+
+            // Calculate remaining and subtotals
+            const remainingQty = Math.max(0, orderedQty - receivedQty);
+            const subTotal = receivedQty * unitPrice;
+            totalAmount += subTotal;
+
+            return {
+              id: 0,
+              goodsReceiptHeaderId: 0, // Backend generally maps or ignores this on insert
+              itemCode:
+                line.product?.productName ||
+                line.productId?.toString() ||
+                "Unknown",
+              orderedQty: orderedQty,
+              receivedQty: receivedQty,
+              remainingQty: remainingQty,
+              unitPrice: unitPrice,
+              subTotal: subTotal,
+              taxationCodeId: 0,
+              totalDiscount: 0,
+              taxAmount: 0,
+              totalAmount: subTotal,
+            };
+          });
+
+          return {
+            grNumber: gr.receiptNumber || `GR-${gr.id}`,
+            purchaseOrderPONumber: po.poNumber || "", // Using internal DB ID based on your schema expectations
+            amount: totalAmount,
+            grDate: gr.receiptDate
+              ? new Date(gr.receiptDate).toISOString()
+              : new Date().toISOString(),
+            uploadedFile: "",
+            notes: gr.notes || "",
+            status: "Closed", // Assuming closed/received for accounting
+            createdDate: gr.receiptDate
+              ? new Date(gr.receiptDate).toISOString()
+              : new Date().toISOString(),
+            createdBy: currentUserId || 0,
+            goodReceiptDetails: goodReceiptDetails,
+          };
+        });
+
+        // Push the GR Payload to Accounting
+        await axios.post(`${domainAccounting}/api/GoodReceipt/bulk`, grPayload);
+      }
+
+      toast.success(
+        `Purchase Order ${po.poNumber} and matching Receipts synced to Accounting!`,
+      );
+      // Add to tracked Set so the button visually updates
+      setLoggedAccountingPOs((prev) => new Set(prev).add(po.poNumber));
+    } catch (error) {
+      console.error("Failed to log Accounting PO/GR:", error);
+      toast.error(
+        error?.response?.data?.message ||
+          `Failed to sync PO ${po.poNumber} to Accounting.`,
+      );
+    }
+  };
+
+  // ── Modals & Deletions ─────────────────────────────────────
   const openRejectModal = (item, headerId) => {
     setItemToReject({ lineItem: item, headerId });
     setIsRejectModalOpen(true);
@@ -700,7 +850,6 @@ const AllPurchaseOrders = () => {
     }
   };
 
-  // ── Soft Delete ────────────────────────────────────────────
   const handleSoftDelete = async (id, isStaging) => {
     const targetPO = poData.find((p) => p.id === id);
     if (targetPO) {
@@ -727,9 +876,7 @@ const AllPurchaseOrders = () => {
       await axios.put(
         endpoint,
         { userID: currentUserId },
-        {
-          headers: { "Content-Type": "application/json" },
-        },
+        { headers: { "Content-Type": "application/json" } },
       );
       toast.success("Purchase Order archived.");
       if (expandedPO === id) setExpandedPO(null);
@@ -807,7 +954,7 @@ const AllPurchaseOrders = () => {
     setSelectedPoForReceipts(po);
     setIsReceiptsModalOpen(true);
   };
-  // ── Tab counts ─────────────────────────────────────────────
+
   const draftCount = poData.filter((p) => p.isStaging).length;
   const openCount = poData.filter(
     (p) => !p.isStaging && p.status !== "Closed",
@@ -820,7 +967,6 @@ const AllPurchaseOrders = () => {
     <div className="min-h-screen pb-12 bg-gray-50">
       <ToastContainer position="top-right" autoClose={3000} />
 
-      {/* ── Sticky Header ── */}
       <div className="bg-white border-b border-gray-200 sticky top-0 z-30 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
@@ -839,7 +985,6 @@ const AllPurchaseOrders = () => {
             </div>
 
             <div className="flex items-center gap-2">
-              {/* History button */}
               <button
                 onClick={() => setIsHistoryModalOpen(true)}
                 className="flex items-center gap-2 px-4 py-2.5 bg-slate-50 text-slate-600 border border-slate-200 hover:bg-slate-100 rounded-xl text-sm font-medium transition"
@@ -847,7 +992,6 @@ const AllPurchaseOrders = () => {
                 <History size={16} />
                 <span className="hidden sm:inline">History</span>
               </button>
-
               <button
                 onClick={() => openModal()}
                 className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-5 py-2.5 rounded-xl shadow-md shadow-blue-200 transition-all text-sm"
@@ -858,7 +1002,6 @@ const AllPurchaseOrders = () => {
             </div>
           </div>
 
-          {/* Tabs */}
           <div className="flex gap-1 mt-5 p-1 bg-gray-100 rounded-xl max-w-max">
             {[
               {
@@ -907,7 +1050,6 @@ const AllPurchaseOrders = () => {
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-5">
-        {/* ── Search + Location filter ── */}
         <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 mb-5">
           <div className="flex flex-col lg:flex-row gap-3">
             <div className="flex-1 relative">
@@ -950,7 +1092,6 @@ const AllPurchaseOrders = () => {
           </div>
         ) : (
           <>
-            {/* ── Desktop Table ── */}
             <div className="hidden lg:block bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
               <table className="w-full text-sm text-left text-gray-600">
                 <thead className="bg-gray-50 border-b border-gray-200 text-xs text-gray-500 uppercase tracking-wider">
@@ -971,7 +1112,6 @@ const AllPurchaseOrders = () => {
                 <tbody className="divide-y divide-gray-100">
                   {currentPOs.map((po) => (
                     <React.Fragment key={po.id}>
-                      {/* ── Row ── */}
                       <tr
                         onClick={() => toggleExpandPO(po.id)}
                         className={`hover:bg-blue-50/30 transition cursor-pointer ${expandedPO === po.id ? "bg-blue-50/20" : ""}`}
@@ -1020,7 +1160,7 @@ const AllPurchaseOrders = () => {
                         </td>
                         <td className="px-5 py-3.5">
                           <div
-                            className="flex items-center justify-center gap-1"
+                            className="flex items-center justify-center gap-2"
                             onClick={(e) => e.stopPropagation()}
                           >
                             {po.isStaging ? (
@@ -1042,6 +1182,33 @@ const AllPurchaseOrders = () => {
                               </>
                             ) : (
                               <>
+                                {/* ── ACCOUNTING PO BUTTON ── */}
+                                {po.status === "Closed" && (
+                                  <button
+                                    onClick={() => handleLogAccountingPO(po)}
+                                    disabled={loggedAccountingPOs.has(
+                                      po.poNumber,
+                                    )}
+                                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                                      loggedAccountingPOs.has(po.poNumber)
+                                        ? "bg-gray-100 text-gray-400 cursor-not-allowed border border-gray-200"
+                                        : "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 shadow-sm"
+                                    }`}
+                                  >
+                                    {loggedAccountingPOs.has(po.poNumber) ? (
+                                      <>
+                                        <CheckCircle size={14} />
+                                        <span>Logged</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <FileText size={14} />
+                                        <span>Post to Accounting</span>
+                                      </>
+                                    )}
+                                  </button>
+                                )}
+
                                 <button
                                   onClick={() => triggerPrint(po)}
                                   title="Print"
@@ -1061,7 +1228,6 @@ const AllPurchaseOrders = () => {
                                       <Edit size={16} />
                                     </button>
                                   )}
-                                {/* Archive (soft delete) — hidden for Closed and Partially Received */}
                                 {po.status !== "Closed" &&
                                   !po.status
                                     ?.toLowerCase()
@@ -1087,7 +1253,6 @@ const AllPurchaseOrders = () => {
                         <tr>
                           <td colSpan="7" className="bg-slate-50/70 px-6 py-5">
                             <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
-                              {/* Meta grid */}
                               <div className="grid grid-cols-2 md:grid-cols-4 gap-5 mb-6">
                                 {[
                                   {
@@ -1132,7 +1297,6 @@ const AllPurchaseOrders = () => {
                                 )}
                               </div>
 
-                              {/* Rejection reason (staging) */}
                               {po.isStaging && po.rejectionReason && (
                                 <div className="mb-4 p-3 bg-red-50 rounded-lg border border-red-100 flex items-start gap-2">
                                   <ShieldAlert
@@ -1150,7 +1314,6 @@ const AllPurchaseOrders = () => {
                                 </div>
                               )}
 
-                              {/* Line items table */}
                               <div className="flex items-center justify-between mb-3">
                                 <h4 className="font-bold text-gray-800 text-xs uppercase tracking-wide flex items-center gap-1.5">
                                   <Package size={14} /> Order Items
@@ -1159,10 +1322,10 @@ const AllPurchaseOrders = () => {
                                   onClick={() => openReceiptsModal(po)}
                                   className="flex items-center gap-1 px-3 py-1.5 bg-blue-50 text-blue-700 rounded-lg text-xs font-medium border border-blue-100 hover:bg-blue-100 transition"
                                 >
-                                  <Package size={13} />
-                                  View Receipts
+                                  <Package size={13} /> View Receipts
                                 </button>
                               </div>
+
                               <div className="border border-gray-200 rounded-xl overflow-hidden mb-5">
                                 <table className="w-full text-xs text-left text-gray-600">
                                   <thead className="bg-gray-50 text-gray-500 uppercase font-semibold">
@@ -1287,7 +1450,6 @@ const AllPurchaseOrders = () => {
                                 </table>
                               </div>
 
-                              {/* Financials summary */}
                               <div className="flex justify-end">
                                 <div className="w-full md:w-72 bg-gray-50 p-4 rounded-xl border border-gray-200 space-y-2 text-sm">
                                   {[
@@ -1325,7 +1487,6 @@ const AllPurchaseOrders = () => {
                                       </span>
                                     </div>
                                   ))}
-
                                   {po.purchaseOrderLineItems.some(
                                     (i) => i.rejectedQuantity > 0,
                                   ) && (
@@ -1346,7 +1507,6 @@ const AllPurchaseOrders = () => {
                                       </span>
                                     </div>
                                   )}
-
                                   <div className="border-t border-gray-200 pt-3 flex justify-between font-bold text-gray-900">
                                     <span>Grand Total</span>
                                     <PriceDisplay
@@ -1387,7 +1547,6 @@ const AllPurchaseOrders = () => {
               </table>
             </div>
 
-            {/* ── Mobile Cards ── */}
             <div className="lg:hidden space-y-1">
               {currentPOs.map((po) => (
                 <MobilePOCard
@@ -1401,6 +1560,8 @@ const AllPurchaseOrders = () => {
                   onPrint={triggerPrint}
                   currentUserId={currentUserId}
                   refreshData={fetchData}
+                  onLogAccounting={handleLogAccountingPO}
+                  loggedAccountingPOs={loggedAccountingPOs}
                 />
               ))}
               {currentPOs.length === 0 && (
@@ -1423,12 +1584,10 @@ const AllPurchaseOrders = () => {
         )}
       </div>
 
-      {/* ── Hidden Print Target ── */}
       <div style={{ display: "none" }}>
         <PrintPurchaseOrder ref={printPORef} po={printData} />
       </div>
 
-      {/* ── Add/Edit Modal ── */}
       {isModalVisible && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[90vh] overflow-hidden">
@@ -1441,15 +1600,12 @@ const AllPurchaseOrders = () => {
         </div>
       )}
 
-      {/* ── History Modal ── */}
       <POHistoryModal
         isOpen={isHistoryModalOpen}
         onClose={() => setIsHistoryModalOpen(false)}
         currentUserId={currentUserId}
         onRestored={fetchData}
       />
-
-      {/* ── Reject / View Modals ── */}
       <RejectItemModal
         isOpen={isRejectModalOpen}
         onClose={closeRejectModal}
@@ -1464,7 +1620,6 @@ const AllPurchaseOrders = () => {
         }}
         lineItem={itemToView}
       />
-
       <POReceiptsModal
         isOpen={isReceiptsModalOpen}
         onClose={() => {

@@ -1,5 +1,12 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { FaTimes, FaShieldAlt, FaSearch, FaCheck } from "react-icons/fa";
+import {
+  FaTimes,
+  FaShieldAlt,
+  FaSearch,
+  FaCheck,
+  FaLock,
+  FaUnlock,
+} from "react-icons/fa";
 import axios from "axios";
 import { toast } from "react-toastify";
 import { domain } from "../../../security";
@@ -20,6 +27,7 @@ const MenuStructure = [
       { title: "Product Setup Access", permissionKey: "productSetup" },
       { title: "Inventory Status", permissionKey: "inventoryStatus" },
       { title: "Unit Of Measurement", permissionKey: "unitOfMeasurement" },
+      { title: "Item Types", permissionKey: "itemTypes" },
       { title: "Categories", permissionKey: "categories" },
       { title: "Categories 2", permissionKey: "categories2" },
       { title: "Categories 3", permissionKey: "categories3" },
@@ -27,6 +35,10 @@ const MenuStructure = [
       { title: "Categories 5", permissionKey: "categories5" },
       { title: "Brands", permissionKey: "brands" },
       { title: "Pricelists", permissionKey: "pricelists" },
+      { title: "Warehouses", permissionKey: "warehouses" },
+      { title: "Production Tagging", permissionKey: "productionTagging" },
+      { title: "Logistics Personnel", permissionKey: "logisticsPersonnel" },
+      { title: "Vehicles", permissionKey: "vehicles" },
     ],
   },
   {
@@ -44,7 +56,15 @@ const MenuStructure = [
       { title: "Sales Quotations", permissionKey: "salesQuotations" },
       { title: "Sales Orders", permissionKey: "salesOrders" },
       { title: "Delivery Orders", permissionKey: "deliveryOrders" },
+      { title: "Production", permissionKey: "production" },
+      { title: "Operations Production", permissionKey: "operationsProduction" },
+      { title: "Warehouse Requests", permissionKey: "warehouseRequests" },
+      { title: "Warehouse Stock", permissionKey: "warehouseStock" },
     ],
+  },
+  {
+    category: "Shipment & Delivery",
+    permissions: [{ title: "Shipment", permissionKey: "shipment" }],
   },
   {
     category: "Returns",
@@ -98,10 +118,19 @@ const MenuStructure = [
     ],
   },
   {
+    category: "Settings",
+    permissions: [
+      { title: "Customer Credit", permissionKey: "customerCredit" },
+      { title: "Pricing Display", permissionKey: "pricingDisplay" },
+      { title: "Sales Order Settings", permissionKey: "salesOrderSettings" },
+    ],
+  },
+  {
     category: "Others",
     permissions: [
       { title: "Locations", permissionKey: "locations" },
       { title: "Products", permissionKey: "productList" },
+      { title: "Product BOM", permissionKey: "productBom" },
       { title: "Customers", permissionKey: "customers" },
       { title: "Vendors", permissionKey: "vendors" },
       { title: "Transactions", permissionKey: "transactions" },
@@ -112,39 +141,98 @@ const MenuStructure = [
 
 const flattenMenus = (structure) =>
   structure.flatMap((group) => group.permissions);
+
 const rows = flattenMenus(MenuStructure);
 
+// Get a list of permission keys that belong to the "Extra" sections
+const extraCategories = ["Back Tracking", "Settings"];
+const extraPermissionKeys = MenuStructure.filter((group) =>
+  extraCategories.includes(group.category),
+).flatMap((group) => group.permissions.map((p) => p.permissionKey));
+
 const AddRestriction = ({ isOpen, setIsOpen, refreshData, jobRoleToEdit }) => {
-  const currentUserID = useSelector(selectUserID); // ✅ audit
+  const currentUserID = useSelector(selectUserID);
 
   const [roleName, setRoleName] = useState("");
   const [permissions, setPermissions] = useState({});
   const [searchQuery, setSearchQuery] = useState("");
 
+  // EXTRA FEATURES STATES
+  const [isExtraUnlocked, setIsExtraUnlocked] = useState(false);
+  const [showPasswordPrompt, setShowPasswordPrompt] = useState(false);
+  const [extraPassword, setExtraPassword] = useState("");
+
   useEffect(() => {
-    if (jobRoleToEdit) {
-      setRoleName(jobRoleToEdit.roleName || "");
-      const updatedPerms = {};
-      rows.forEach((item) => {
-        updatedPerms[item.permissionKey] =
-          jobRoleToEdit[item.permissionKey] || false;
-      });
-      setPermissions(updatedPerms);
+    if (isOpen) {
+      if (jobRoleToEdit) {
+        setRoleName(jobRoleToEdit.roleName || "");
+
+        const updatedPerms = {};
+        let shouldAutoUnlock = false;
+
+        rows.forEach((item) => {
+          const isGranted = jobRoleToEdit[item.permissionKey] || false;
+          updatedPerms[item.permissionKey] = isGranted;
+
+          // Auto-Unlock Logic: If they have ANY permission in the Extra categories checked
+          if (isGranted && extraPermissionKeys.includes(item.permissionKey)) {
+            shouldAutoUnlock = true;
+          }
+        });
+
+        setPermissions(updatedPerms);
+        setIsExtraUnlocked(shouldAutoUnlock);
+        setShowPasswordPrompt(false);
+        setExtraPassword("");
+      } else {
+        // Reset everything if creating a New Role
+        setRoleName("");
+        setPermissions({});
+        setIsExtraUnlocked(false);
+        setShowPasswordPrompt(false);
+        setExtraPassword("");
+      }
     } else {
-      setRoleName("");
-      setPermissions({});
+      // Reset extra states when modal closes
+      setIsExtraUnlocked(false);
+      setShowPasswordPrompt(false);
+      setExtraPassword("");
     }
   }, [jobRoleToEdit, isOpen]);
 
+  // Handle Unlocking
+  const handleUnlockExtra = () => {
+    if (extraPassword === "1Chthus2018*") {
+      setIsExtraUnlocked(true);
+      setShowPasswordPrompt(false);
+      setExtraPassword("");
+      toast.success("Extra configurations unlocked!");
+    } else {
+      toast.error("Incorrect password!");
+    }
+  };
+
   const filteredMenu = useMemo(() => {
-    if (!searchQuery) return MenuStructure;
-    return MenuStructure.map((group) => ({
-      ...group,
-      permissions: group.permissions.filter((p) =>
-        p.title.toLowerCase().includes(searchQuery.toLowerCase()),
-      ),
-    })).filter((group) => group.permissions.length > 0);
-  }, [searchQuery]);
+    // 1. Filter out locked categories if not unlocked
+    let baseMenu = MenuStructure;
+    if (!isExtraUnlocked) {
+      baseMenu = baseMenu.filter(
+        (group) => !extraCategories.includes(group.category),
+      );
+    }
+
+    // 2. Filter by search query
+    if (!searchQuery) return baseMenu;
+
+    return baseMenu
+      .map((group) => ({
+        ...group,
+        permissions: group.permissions.filter((p) =>
+          p.title.toLowerCase().includes(searchQuery.toLowerCase()),
+        ),
+      }))
+      .filter((group) => group.permissions.length > 0);
+  }, [searchQuery, isExtraUnlocked]);
 
   if (!isOpen) return null;
 
@@ -177,9 +265,8 @@ const AddRestriction = ({ isOpen, setIsOpen, refreshData, jobRoleToEdit }) => {
 
     const payload = {
       RoleName: roleName,
-      UserID: currentUserID, // ✅ audit: who created/updated
+      UserID: currentUserID,
       ...rows.reduce((acc, item) => {
-        // Map camelCase permissionKey to PascalCase for C# DTO
         const pascal =
           item.permissionKey.charAt(0).toUpperCase() +
           item.permissionKey.slice(1);
@@ -210,7 +297,6 @@ const AddRestriction = ({ isOpen, setIsOpen, refreshData, jobRoleToEdit }) => {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4 overflow-hidden">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-7xl flex flex-col max-h-[92vh] border border-slate-200">
-        {/* Header */}
         <div className="flex items-center justify-between px-8 py-5 border-b border-slate-100 bg-slate-50/80 rounded-t-2xl">
           <div className="flex items-center gap-4">
             <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-indigo-200">
@@ -235,7 +321,6 @@ const AddRestriction = ({ isOpen, setIsOpen, refreshData, jobRoleToEdit }) => {
           </button>
         </div>
 
-        {/* Body */}
         <div className="flex-1 overflow-y-auto p-8 space-y-8">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-end">
             <div className="lg:col-span-2">
@@ -277,6 +362,57 @@ const AddRestriction = ({ isOpen, setIsOpen, refreshData, jobRoleToEdit }) => {
                   {Object.values(permissions).filter(Boolean).length} Active
                 </span>
               </h3>
+
+              {/* ===== EXTRA PASSWORD BUTTON LOGIC ===== */}
+              <div>
+                {!isExtraUnlocked ? (
+                  showPasswordPrompt ? (
+                    <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-sm animate-fade-in">
+                      <input
+                        type="password"
+                        placeholder="Enter password"
+                        value={extraPassword}
+                        onChange={(e) => setExtraPassword(e.target.value)}
+                        onKeyDown={(e) =>
+                          e.key === "Enter" && handleUnlockExtra()
+                        }
+                        className="text-sm px-2 py-1 outline-none w-32 bg-transparent text-slate-700"
+                        autoFocus
+                      />
+                      <div className="h-4 w-px bg-slate-300 mx-1"></div>
+                      <button
+                        onClick={handleUnlockExtra}
+                        className="text-xs font-bold text-indigo-600 hover:text-indigo-800 transition-colors uppercase px-1"
+                      >
+                        Unlock
+                      </button>
+                      <button
+                        onClick={() => {
+                          setShowPasswordPrompt(false);
+                          setExtraPassword("");
+                        }}
+                        className="text-slate-400 hover:text-red-500 ml-1 transition-colors"
+                      >
+                        <FaTimes size={14} />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => setShowPasswordPrompt(true)}
+                      className="flex items-center gap-2 text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-100 px-4 py-2 rounded-xl shadow transition-all active:scale-95"
+                    >
+                      <FaLock size={10} className="text-slate-400" />
+                      Extra
+                    </button>
+                  )
+                ) : (
+                  <div className="flex items-center gap-2 text-xs font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 px-4 py-2 rounded-xl">
+                    <FaUnlock size={12} />
+                    Extra Unlocked
+                  </div>
+                )}
+              </div>
+              {/* ======================================= */}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
@@ -341,7 +477,6 @@ const AddRestriction = ({ isOpen, setIsOpen, refreshData, jobRoleToEdit }) => {
           </div>
         </div>
 
-        {/* Footer */}
         <div className="px-8 py-6 border-t border-slate-100 bg-slate-50/50 rounded-b-2xl flex flex-col sm:flex-row justify-between items-center gap-4">
           <p className="text-sm text-slate-500 italic">
             Changes will be applied immediately to all users in this role.

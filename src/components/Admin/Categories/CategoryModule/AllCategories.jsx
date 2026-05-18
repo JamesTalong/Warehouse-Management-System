@@ -334,7 +334,7 @@ const AllCategories = () => {
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
               <h1 className="text-xl md:text-2xl font-bold text-slate-800 flex items-center gap-2">
-                <Layers className="text-indigo-600" /> Categories
+                <Layers className="text-indigo-600" /> Classification
               </h1>
               <p className="text-xs md:text-sm text-slate-500 mt-1 hidden sm:block">
                 Manage product categories and organizational structures.

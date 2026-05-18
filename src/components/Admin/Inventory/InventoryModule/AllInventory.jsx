@@ -2,11 +2,9 @@ import React, { useState, useEffect, useMemo } from "react";
 import Pagination from "../../Pagination";
 import Loader from "../../../loader/Loader";
 import useInventoryData from "../../Costing/useInventoryData";
-// Removed InventoryFilters import
 import InventorySearchHeader from "../../Costing/InventorySearchHeader";
 import ViewModal from "./ViewModal";
 
-// --- Constants ---
 const ITEMS_PER_PAGE = 8;
 
 const AllInventory = () => {
@@ -18,12 +16,12 @@ const AllInventory = () => {
     selectedLocation,
     setSelectedLocation,
     locations,
-    // Removed priceType/setPriceType as they are no longer in the UI
+    tradeStatus, // NEW: Extract from hook
+    setTradeStatus, // NEW: Extract from hook
   } = useInventoryData();
 
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Kept logic variable but removed setter from UI. Defaults to 'all'.
   // eslint-disable-next-line
   const [stockFilter, setStockFilter] = useState("all");
 
@@ -36,8 +34,15 @@ const AllInventory = () => {
       tempItems = tempItems.filter(
         (item) =>
           (item.location || item.locationName)?.trim().toLowerCase() ===
-          selectedLocation.trim().toLowerCase()
+          selectedLocation.trim().toLowerCase(),
       );
+    }
+
+    // NEW: Filter by Trade Status
+    if (tradeStatus === "Trade") {
+      tempItems = tempItems.filter((item) => item.nonTrade === false);
+    } else if (tradeStatus === "Non-Trade") {
+      tempItems = tempItems.filter((item) => item.nonTrade === true);
     }
 
     // Filter by Search Query
@@ -52,11 +57,11 @@ const AllInventory = () => {
           (typeof (item.brand || item.brandName) === "string" &&
             (item.brand || item.brandName)
               .toLowerCase()
-              .includes(lowerCaseQuery))
+              .includes(lowerCaseQuery)),
       );
     }
 
-    // Filter by Stock Status (Logic preserved for future use, but currently static 'all')
+    // Filter by Stock Status
     if (stockFilter === "outOfStock") {
       tempItems = tempItems.filter((item) => item.unsoldCount === 0);
     } else if (stockFilter === "withStock") {
@@ -64,14 +69,13 @@ const AllInventory = () => {
     }
 
     return tempItems;
-  }, [pricelists, searchQuery, selectedLocation, stockFilter]);
+  }, [pricelists, searchQuery, selectedLocation, stockFilter, tradeStatus]); // NEW: Added tradeStatus dependency
 
   // --- Grouping Logic (Product + Location) ---
   const groupedPricelists = useMemo(() => {
     const groups = {};
 
     filteredFlatList.forEach((item) => {
-      // Handle potential API field naming variations
       const prodId = item.productId;
       const loc = item.location || item.locationName || item.locationId;
 
@@ -95,7 +99,7 @@ const AllInventory = () => {
 
   const currentData = useMemo(
     () => groupedPricelists.slice(indexOfFirstItem, indexOfLastItem),
-    [groupedPricelists, indexOfFirstItem, indexOfLastItem]
+    [groupedPricelists, indexOfFirstItem, indexOfLastItem],
   );
 
   const paginate = (pageNumber) => setCurrentPage(pageNumber);
@@ -103,12 +107,10 @@ const AllInventory = () => {
   // Reset page when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, selectedLocation, stockFilter]);
+  }, [searchQuery, selectedLocation, stockFilter, tradeStatus]); // NEW: Added tradeStatus dependency
 
-  // Handler for row clicks (optional)
   const handleRowClick = (productItem) => {
     console.log("Selected Item:", productItem);
-    // You can add logic here to open a details modal or navigate
   };
 
   return (
@@ -120,13 +122,15 @@ const AllInventory = () => {
         <p className="text-slate-600 mt-1">Full inventory stock overview.</p>
       </header>
 
-      {/* --- NEW SEARCH HEADER (Replaces InventoryFilters) --- */}
+      {/* NEW: Passed tradeStatus and setTradeStatus as props to header */}
       <InventorySearchHeader
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         selectedLocation={selectedLocation}
         onLocationChange={setSelectedLocation}
         locations={locations}
+        tradeStatus={tradeStatus}
+        onTradeStatusChange={setTradeStatus}
       />
 
       {/* Content */}
@@ -138,7 +142,6 @@ const AllInventory = () => {
         <>
           {currentData.length > 0 ? (
             <>
-              {/* Renders the ViewModal (Table) */}
               <ViewModal
                 groupedData={currentData}
                 onRowClick={handleRowClick}

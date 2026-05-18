@@ -34,18 +34,25 @@ const NewItemsModal = ({ isOpen, onClose, locationId, refreshData }) => {
   const [serials, setSerials] = useState({});
 
   // --- Fetch Data ---
+  // --- Fetch Data ---
   useEffect(() => {
     if (isOpen && locationId) {
       const fetchData = async () => {
         setIsLoading(true);
         try {
-          const [statusRes, productRes] = await Promise.all([]);
+          // 1. Actually pass the API calls into Promise.all (fixes the crash)
+          const [statusRes, productRes] = await Promise.all([
+            axios.get(`${domain}/api/InventoryStatuses`), // Add your status endpoint
+            axios.get(`${domain}/api/Products/zero-stock/${locationId}`),
+          ]);
 
-          setProducts(productRes.data);
+          // 2. Filter out BOM items so they never show up in the adjustment list
+          const standardProductsOnly = productRes.data.filter(
+            (p) => p.isBom !== true,
+          );
+          setProducts(standardProductsOnly);
 
           const allStatuses = statusRes.data;
-          // Logic: Prefer 'Refurbished', then 'Good', then 'Available'
-          // (Adjust this logic based on your specific screenshot needs)
           const targetStatus = allStatuses.find(
             (s) =>
               s.name.toLowerCase() === "good" ||

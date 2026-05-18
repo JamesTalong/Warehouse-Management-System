@@ -17,6 +17,19 @@ const initialState = {
   locationId: null,
   locationName: null,
 
+  // Global Sales Order Config
+  withSalesQuotation: true, // Default to true
+
+  // Price Display Config — driven by PersonalizedPricing API
+  // Defaults to all true so nothing is hidden before config loads
+  priceTypeConfig: {
+    showVatInc: true,
+    showVatEx: true,
+    showReseller: true,
+    showZeroRated: true,
+    configName: null,
+  },
+
   // Other application state
   posProducts: [],
   checkedBrands: [],
@@ -32,21 +45,38 @@ const initialState = {
   existingLocation: null,
 };
 
-// HELPER: Calculate total quantity currently in cart for a specific product ID (in Base Units)
-const calculateTotalBaseUsage = (cartItems, productId) => {
-  return cartItems
-    .filter((item) => item.productId === productId)
-    .reduce((total, item) => {
+// 🌟 HELPER: Calculate total quantity currently in cart for a specific product ID (in Base Units)
+// This now correctly scans both regular products AND components inside BOM products
+export const calculateTotalBaseUsage = (cartItems, targetProductId) => {
+  return cartItems.reduce((total, item) => {
+    let usage = 0;
+
+    // 1. Direct usage (e.g., Adding a Gallon of Water directly)
+    if (item.productId === targetProductId) {
       const rate = item.conversionRate || 1;
-      return total + item.quantity * rate;
-    }, 0);
+      usage += item.quantity * rate;
+    }
+
+    // 2. Indirect usage (e.g., Mango Shake consuming Water as a BOM component)
+    if (item.isBom && Array.isArray(item.bomComponents)) {
+      const component = item.bomComponents.find(
+        (c) => c.componentProductId === targetProductId,
+      );
+      if (component) {
+        // Backend already calculates how many base units are needed per 1 selling unit
+        usage += item.quantity * component.requiredBaseQuantity;
+      }
+    }
+
+    return total + usage;
+  }, 0);
 };
 
 export const IchthusSlice = createSlice({
   name: "Ichthus",
   initialState,
   reducers: {
-    // --- AUTH REDUCERS (Unchanged) ---
+    // --- AUTH REDUCERS ---
     SET_ACTIVE_USER: (state, action) => {
       const {
         userID,
@@ -95,21 +125,38 @@ export const IchthusSlice = createSlice({
       state.posProducts = [];
       state.lastModifiedProducts = [];
       state.selectedCustomer = null;
+      // Reset configs on logout
+      state.priceTypeConfig = initialState.priceTypeConfig;
+      state.withSalesQuotation = initialState.withSalesQuotation;
     },
 
-    // --- POS REDUCERS (UPDATED STOCK LOGIC) ---
+    // --- GLOBAL SALES ORDER CONFIG REDUCER ---
+    SET_SalesOrderConfig: (state, action) => {
+      state.withSalesQuotation = action.payload;
+    },
+
+    // --- PRICE TYPE CONFIG REDUCER ---
+    SET_PriceTypeConfig: (state, action) => {
+      const { showVatInc, showVatEx, showReseller, showZeroRated, configName } =
+        action.payload;
+      state.priceTypeConfig = {
+        showVatInc: showVatInc ?? true,
+        showVatEx: showVatEx ?? true,
+        showReseller: showReseller ?? true,
+        showZeroRated: showZeroRated ?? true,
+        configName: configName || null,
+      };
+    },
+
+    // --- POS REDUCERS ---
     addToPos: (state, action) => {
       const incoming = action.payload;
       const incomingRate = incoming.conversionRate || 1;
       const incomingBaseQty = (incoming.quantity || 1) * incomingRate;
-
-      // Calculate max stock in Base Units (e.g., if max is 3 boxes of 10, total is 30)
       const maxBaseStock = incoming.maxQuantity * incomingRate;
-
-      // Calculate what is already in the cart for this Product ID (across all units)
       const currentBaseUsage = calculateTotalBaseUsage(
         state.posProducts,
-        incoming.productId
+        incoming.productId,
       );
 
       if ((incoming.quantity || 1) < 1) {
@@ -117,18 +164,17 @@ export const IchthusSlice = createSlice({
         return;
       }
 
-      // Check if adding this will exceed total physical stock
       if (currentBaseUsage + incomingBaseQty > maxBaseStock) {
         toast.error(
-          `Insufficient stock! You have ${
-            maxBaseStock - currentBaseUsage
-          } base units remaining.`
+          `Insufficient stock! You have ${Math.floor(
+            (maxBaseStock - currentBaseUsage) / incomingRate,
+          )} units remaining.`,
         );
         return;
       }
 
       const itemIndex = state.posProducts.findIndex(
-        (item) => item.id === incoming.id
+        (item) => item.id === incoming.id,
       );
 
       if (itemIndex >= 0) {
@@ -137,15 +183,15 @@ export const IchthusSlice = createSlice({
         state.posProducts.push({
           ...incoming,
           quantity: incoming.quantity || 1,
+          isBom: incoming.isBom || false,
+          bomComponents: incoming.bomComponents || [], // 🌟 Save BOM components to cart
         });
       }
 
-      // Update Last Modified Logic
       const existingLastModified = state.lastModifiedProducts.find(
-        (p) => p.id === incoming.id
+        (p) => p.id === incoming.id,
       );
 
-      // Get the updated quantity of the specific line item
       const updatedItemQty =
         itemIndex >= 0
           ? state.posProducts[itemIndex].quantity
@@ -174,34 +220,29 @@ export const IchthusSlice = createSlice({
 
     increasePosQuantity: (state, action) => {
       const item = state.posProducts.find(
-        (item) => item.id === action.payload.id
+        (item) => item.id === action.payload.id,
       );
 
       if (item) {
         const rate = item.conversionRate || 1;
         const oneUnitInBase = 1 * rate;
-
-        // Max stock available in base units
         const maxBaseStock = item.maxQuantity * rate;
-
-        // Current usage across all variants of this product
         const currentBaseUsage = calculateTotalBaseUsage(
           state.posProducts,
-          item.productId
+          item.productId,
         );
 
         if (currentBaseUsage + oneUnitInBase > maxBaseStock) {
           toast.error(
-            `Cannot increase quantity. Exceeds total available stock.`
+            `Cannot increase quantity. Exceeds total available stock.`,
           );
           return;
         }
 
         item.quantity++;
 
-        // Update Last Modified
         const existingLastModified = state.lastModifiedProducts.find(
-          (p) => p.id === item.id
+          (p) => p.id === item.id,
         );
         if (existingLastModified) {
           existingLastModified.quantity = item.quantity;
@@ -217,13 +258,13 @@ export const IchthusSlice = createSlice({
 
     decreasePosQuantity: (state, action) => {
       const item = state.posProducts.find(
-        (item) => item.id === action.payload.id
+        (item) => item.id === action.payload.id,
       );
       if (item && item.quantity > 1) {
         item.quantity--;
 
         const existingLastModified = state.lastModifiedProducts.find(
-          (p) => p.id === item.id
+          (p) => p.id === item.id,
         );
         if (existingLastModified) {
           existingLastModified.quantity = item.quantity;
@@ -250,14 +291,16 @@ export const IchthusSlice = createSlice({
         const rate = product.conversionRate || 1;
         const maxBaseStock = product.maxQuantity * rate;
 
-        // Calculate usage of OTHER items of same product ID (excluding this one being updated)
-        const otherVariantsUsage = state.posProducts
-          .filter((p) => p.productId === product.productId && p.id !== id)
-          .reduce((sum, p) => sum + p.quantity * (p.conversionRate || 1), 0);
-
+        // 🌟 Uses the unified base usage to check stock limits accurately
+        const currentBaseUsage = calculateTotalBaseUsage(
+          state.posProducts,
+          product.productId,
+        );
+        const currentItemBaseQty = product.quantity * rate;
+        const usageWithoutCurrent = currentBaseUsage - currentItemBaseQty;
         const newProposedUsage = quantity * rate;
 
-        if (otherVariantsUsage + newProposedUsage > maxBaseStock) {
+        if (usageWithoutCurrent + newProposedUsage > maxBaseStock) {
           toast.error(`Total quantity exceeds available stock.`);
           return;
         }
@@ -265,7 +308,7 @@ export const IchthusSlice = createSlice({
         product.quantity = quantity;
 
         const existingLastModified = state.lastModifiedProducts.find(
-          (p) => p.id === id
+          (p) => p.id === id,
         );
         if (existingLastModified) {
           existingLastModified.quantity = product.quantity;
@@ -287,16 +330,16 @@ export const IchthusSlice = createSlice({
 
     deleteItemPos: (state, action) => {
       const deletedProduct = state.posProducts.find(
-        (item) => item.id === action.payload
+        (item) => item.id === action.payload,
       );
 
       state.posProducts = state.posProducts.filter(
-        (item) => item.id !== action.payload
+        (item) => item.id !== action.payload,
       );
 
       if (deletedProduct) {
         state.lastModifiedProducts = state.lastModifiedProducts.filter(
-          (item) => item.id !== deletedProduct.id
+          (item) => item.id !== deletedProduct.id,
         );
 
         const newLastModifiedProduct = {
@@ -308,13 +351,13 @@ export const IchthusSlice = createSlice({
       }
       toast.error("Product removed from POS");
     },
-    // ... rest of filters (toggleBrand, toggleCategory, etc) remain unchanged
+
     toggleBrand: (state, action) => {
       const brand = action.payload;
       const isBrandChecked = state.checkedBrands.some((b) => b.id === brand.id);
       if (isBrandChecked) {
         state.checkedBrands = state.checkedBrands.filter(
-          (b) => b.id !== brand.id
+          (b) => b.id !== brand.id,
         );
       } else {
         state.checkedBrands.push(brand);
@@ -323,11 +366,11 @@ export const IchthusSlice = createSlice({
     toggleCategory: (state, action) => {
       const category = action.payload;
       const isCategoryChecked = state.checkedCategories.some(
-        (b) => b.id === category.id
+        (b) => b.id === category.id,
       );
       if (isCategoryChecked) {
         state.checkedCategories = state.checkedCategories.filter(
-          (b) => b.id !== category.id
+          (b) => b.id !== category.id,
         );
       } else {
         state.checkedCategories.push(category);
@@ -336,44 +379,44 @@ export const IchthusSlice = createSlice({
     toggleCategoryTwo: (state, action) => {
       const category = action.payload;
       const isChecked = state.checkedCategoriesTwo.some(
-        (b) => b.id === category.id
+        (b) => b.id === category.id,
       );
       if (isChecked)
         state.checkedCategoriesTwo = state.checkedCategoriesTwo.filter(
-          (b) => b.id !== category.id
+          (b) => b.id !== category.id,
         );
       else state.checkedCategoriesTwo.push(category);
     },
     toggleCategoryThree: (state, action) => {
       const category = action.payload;
       const isChecked = state.checkedCategoriesThree.some(
-        (b) => b.id === category.id
+        (b) => b.id === category.id,
       );
       if (isChecked)
         state.checkedCategoriesThree = state.checkedCategoriesThree.filter(
-          (b) => b.id !== category.id
+          (b) => b.id !== category.id,
         );
       else state.checkedCategoriesThree.push(category);
     },
     toggleCategoryFour: (state, action) => {
       const category = action.payload;
       const isChecked = state.checkedCategoriesFour.some(
-        (b) => b.id === category.id
+        (b) => b.id === category.id,
       );
       if (isChecked)
         state.checkedCategoriesFour = state.checkedCategoriesFour.filter(
-          (b) => b.id !== category.id
+          (b) => b.id !== category.id,
         );
       else state.checkedCategoriesFour.push(category);
     },
     toggleCategoryFive: (state, action) => {
       const category = action.payload;
       const isChecked = state.checkedCategoriesFive.some(
-        (b) => b.id === category.id
+        (b) => b.id === category.id,
       );
       if (isChecked)
         state.checkedCategoriesFive = state.checkedCategoriesFive.filter(
-          (b) => b.id !== category.id
+          (b) => b.id !== category.id,
         );
       else state.checkedCategoriesFive.push(category);
     },
@@ -398,6 +441,8 @@ export const IchthusSlice = createSlice({
 export const {
   SET_ACTIVE_USER,
   REMOVE_ACTIVE_USER,
+  SET_PriceTypeConfig,
+  SET_SalesOrderConfig,
   addToPos,
   resetPos,
   increasePosQuantity,
@@ -441,5 +486,11 @@ export const selectLastModifiedProducts = (state) =>
   state.orebiReducer.lastModifiedProducts;
 export const selectSelectedCustomer = (state) =>
   state.orebiReducer.selectedCustomer;
+export const selectPriceTypeConfig = (state) =>
+  state.orebiReducer.priceTypeConfig;
+
+// NEW: Sales Order Config Selector
+export const selectWithSalesQuotation = (state) =>
+  state.orebiReducer.withSalesQuotation;
 
 export default IchthusSlice.reducer;

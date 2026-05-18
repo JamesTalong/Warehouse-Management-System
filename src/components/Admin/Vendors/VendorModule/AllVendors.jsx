@@ -19,6 +19,8 @@ import {
   RotateCcw,
   XCircle,
   Clock,
+  ShoppingBag,
+  RefreshCw,
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -27,12 +29,90 @@ import AddVendor from "../VendorModule/AddVendor";
 import ViewVendor from "../VendorModule/ViewVendor";
 import AuditInfoModal, { buildAuditRows } from "../../../shared/AuditInfoModal";
 import Pagination from "../../Pagination";
-import { domain } from "../../../../security";
+import { domain, domainAccounting } from "../../../../security";
 import { selectUserID } from "../../../../redux/IchthusSlice";
 
 const formatDate = (dateString) => {
   if (!dateString) return "-";
   return format(new Date(dateString), "MMM dd, yyyy");
+};
+
+// ==========================================
+// SYNC CONFIRMATION MODAL
+// ==========================================
+const SyncConfirmModal = ({
+  isOpen,
+  onClose,
+  onConfirm,
+  vendorCount,
+  syncing,
+}) => {
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col transform transition-all">
+        {/* Header */}
+        <div className="p-4 border-b border-slate-100 flex justify-between items-center bg-white">
+          <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+            <div className="p-2 bg-emerald-50 rounded-full text-emerald-600">
+              <RefreshCw size={18} className={syncing ? "animate-spin" : ""} />
+            </div>
+            Sync to Accounting
+          </h2>
+          <button
+            onClick={onClose}
+            disabled={syncing}
+            className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-50 rounded-full transition disabled:opacity-50"
+          >
+            <XCircle size={22} />
+          </button>
+        </div>
+
+        {/* Content */}
+        <div className="p-5 bg-slate-50/50">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 mb-2">
+            <p className="text-sm text-slate-600 leading-relaxed text-center">
+              Are you sure you want to sync <br />
+              <strong className="text-xl text-emerald-600">
+                {vendorCount}
+              </strong>{" "}
+              <br />
+              vendors to the Accounting system?
+            </p>
+            <p className="text-xs text-slate-400 text-center mt-3">
+              This will securely push all current vendor data to the centralized
+              accounting database.
+            </p>
+          </div>
+
+          {/* Footer Actions */}
+          <div className="flex justify-end gap-3 pt-5">
+            <button
+              onClick={onClose}
+              disabled={syncing}
+              className="px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={onConfirm}
+              disabled={syncing}
+              className="px-4 py-2 flex items-center gap-2 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors shadow-sm disabled:opacity-70"
+            >
+              {syncing ? (
+                <>
+                  <RefreshCw size={16} className="animate-spin" /> Syncing...
+                </>
+              ) : (
+                "Confirm Sync"
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 };
 
 // ==========================================
@@ -311,6 +391,19 @@ const VendorCard = ({ vendor, onView, onEdit, onDelete, onAudit }) => (
           {vendor.ewt ? "Yes" : "No"}
         </span>
       </div>
+      <div className="flex items-center gap-2">
+        <ShoppingBag size={14} className="text-slate-400" />
+        <span>Non-Trade: </span>
+        <span
+          className={`px-2 py-0.5 rounded text-xs font-semibold ${
+            vendor.nonTrade === true
+              ? "bg-purple-100 text-purple-700"
+              : "bg-gray-100 text-gray-600"
+          }`}
+        >
+          {vendor.nonTrade ? "Yes" : "No"}
+        </span>
+      </div>
       {/* Audit info */}
       <div className="flex items-center gap-2 text-xs text-slate-400">
         <User size={10} />
@@ -369,12 +462,15 @@ const AllVendors = () => {
   const [isHistoryModalVisible, setIsHistoryModalVisible] = useState(false);
   const [auditItem, setAuditItem] = useState(null);
 
+  // Sync state
+  const [isSyncModalVisible, setIsSyncModalVisible] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+
   const [currentPage, setCurrentPage] = useState(1);
   const [vendorsPerPage] = useState(10);
   const [searchTerm, setSearchTerm] = useState("");
   const [filteredVendors, setFilteredVendors] = useState([]);
 
-  // --- Fetch ---
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
@@ -391,7 +487,6 @@ const AllVendors = () => {
     fetchData();
   }, [fetchData]);
 
-  // --- Filter ---
   useEffect(() => {
     const lower = searchTerm.toLowerCase();
     const results = vendorData.filter(
@@ -405,7 +500,6 @@ const AllVendors = () => {
     setCurrentPage(1);
   }, [searchTerm, vendorData]);
 
-  // --- Soft Delete ---
   const handleSoftDelete = async (id) => {
     if (!window.confirm("Are you sure you want to delete this vendor?")) return;
     try {
@@ -421,7 +515,6 @@ const AllVendors = () => {
     }
   };
 
-  // --- Restore ---
   const handleRestore = async (id) => {
     try {
       await axios.put(
@@ -436,7 +529,70 @@ const AllVendors = () => {
     }
   };
 
-  // --- Modal handlers ---
+  // ==========================================
+  // SYNC ACTION LOGIC
+  // ==========================================
+  const handleSyncToAccounting = async () => {
+    if (!vendorData || vendorData.length === 0) {
+      toast.error("No vendors available to sync.");
+      return;
+    }
+
+    try {
+      setIsSyncing(true);
+
+      // Mapping data to fit Accounting Domain API model
+      const payload = vendorData.map((v) => {
+        const numericUserId = currentUserID ? parseInt(currentUserID, 10) : 0;
+
+        return {
+          vendorId: v.vendorCode || v.id?.toString() || "",
+          name1: v.vendorName || "",
+          name2: "",
+          street: v.address || v.street || "",
+          cityId: v.cityId || "",
+          districtId: v.districtId || "",
+          countryId: v.countryId || "",
+          regionId: v.regionId || "",
+          zip: v.zipCode || v.zip || "",
+          mobile: v.mobile || v.contactNumber || "",
+          telephone: v.telephone || "",
+          tin: v.tin || "",
+          fax: v.fax || "",
+          email: v.email || "",
+          searchTerm: v.contactPerson || "",
+          isEWT: !!v.ewt,
+          priceType: v.priceType || "",
+          specialization: v.specialization || "",
+          certificateOfRegistration: v.certificateOfRegistration || "",
+          createdDate: v.createdDate || new Date().toISOString(),
+          createdBy: isNaN(numericUserId) ? 0 : numericUserId,
+        };
+      });
+
+      // --- LOG FITS BEFORE PASSING ---
+      console.log(`=== VENDOR SYNC PAYLOAD ===`);
+      console.log(JSON.stringify(payload, null, 2));
+      console.log("===========================");
+
+      const endpoint = `${domainAccounting}/api/Vendor/bulk`;
+
+      await axios.post(endpoint, payload, {
+        headers: { "Content-Type": "application/json" },
+      });
+
+      toast.success(
+        `Successfully synced ${payload.length} vendors to Accounting!`,
+      );
+      setIsSyncModalVisible(false);
+    } catch (error) {
+      console.error("Accounting Sync Error:", error);
+      toast.error("Failed to sync vendors to Accounting.");
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
   const openModal = (vendor = null) => {
     setVendorToEdit(vendor);
     setIsModalVisible(true);
@@ -458,7 +614,6 @@ const AllVendors = () => {
     setVendorToViewId(null);
   };
 
-  // --- Pagination ---
   const indexOfLastVendor = currentPage * vendorsPerPage;
   const indexOfFirstVendor = indexOfLastVendor - vendorsPerPage;
   const currentVendors = filteredVendors.slice(
@@ -482,7 +637,16 @@ const AllVendors = () => {
                 Manage hardware suppliers, contact details, and tax info.
               </p>
             </div>
-            <div className="flex gap-3 w-full md:w-auto">
+            <div className="flex flex-wrap gap-3 w-full md:w-auto">
+              {/* Sync Button */}
+              <button
+                onClick={() => setIsSyncModalVisible(true)}
+                className="flex-1 md:flex-none flex justify-center items-center gap-2 bg-emerald-50 border border-emerald-200 text-emerald-600 hover:bg-emerald-100 text-sm font-medium px-4 py-2.5 rounded-xl transition-all"
+              >
+                <RefreshCw size={18} />
+                <span>Sync to Accounting</span>
+              </button>
+
               <button
                 onClick={() => setIsHistoryModalVisible(true)}
                 className="flex-1 md:flex-none flex justify-center items-center gap-2 bg-slate-50 border border-slate-200 text-slate-600 hover:bg-slate-100 text-sm font-medium px-4 py-2.5 rounded-xl transition-all"
@@ -547,6 +711,9 @@ const AllVendors = () => {
                     <th className="px-6 py-4 font-semibold">Contact</th>
                     <th className="px-6 py-4 font-semibold">TIN</th>
                     <th className="px-6 py-4 font-semibold text-center">EWT</th>
+                    <th className="px-6 py-4 font-semibold text-center">
+                      Non-Trade
+                    </th>
                     <th className="px-6 py-4 font-semibold">Status</th>
                     <th className="px-6 py-4 font-semibold">Created Info</th>
                     <th className="px-6 py-4 font-semibold text-right">
@@ -597,6 +764,17 @@ const AllVendors = () => {
                           {vendor.ewt ? "Yes" : "No"}
                         </span>
                       </td>
+                      <td className="px-6 py-4 text-center">
+                        <span
+                          className={`inline-flex items-center px-2 py-1 rounded text-xs font-semibold ${
+                            vendor.nonTrade === true
+                              ? "bg-purple-100 text-purple-700"
+                              : "bg-slate-100 text-slate-500"
+                          }`}
+                        >
+                          {vendor.nonTrade ? "Yes" : "No"}
+                        </span>
+                      </td>
                       <td className="px-6 py-4">
                         <span
                           className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
@@ -620,7 +798,6 @@ const AllVendors = () => {
                       </td>
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-2">
-                          {/* Audit */}
                           <button
                             onClick={() => setAuditItem(vendor)}
                             className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
@@ -656,7 +833,7 @@ const AllVendors = () => {
                   {currentVendors.length === 0 && (
                     <tr>
                       <td
-                        colSpan="7"
+                        colSpan="8"
                         className="px-6 py-10 text-center text-slate-400"
                       >
                         No vendors found.
@@ -705,6 +882,15 @@ const AllVendors = () => {
           </>
         )}
       </div>
+
+      {/* Sync Confirm Modal */}
+      <SyncConfirmModal
+        isOpen={isSyncModalVisible}
+        onClose={() => setIsSyncModalVisible(false)}
+        onConfirm={handleSyncToAccounting}
+        vendorCount={vendorData.length}
+        syncing={isSyncing}
+      />
 
       {/* Add/Edit Modal */}
       {isModalVisible && (

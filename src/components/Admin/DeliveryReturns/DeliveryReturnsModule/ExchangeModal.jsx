@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import axios from "axios";
 import { toast } from "react-toastify";
 import { domain } from "../../../../security";
@@ -11,6 +11,7 @@ import {
   PackageCheck,
   ArrowRight,
   ClipboardList,
+  MapPin,
 } from "lucide-react";
 import InventorySearchFilter from "./InventorySearchFilter";
 
@@ -24,8 +25,13 @@ const ExchangeModal = ({
   currentUserId,
 }) => {
   const [loading, setLoading] = useState(false);
+
+  // New States to handle Location like the Reference
+  const [locations, setLocations] = useState([]);
+  const [selectedLocationId, setSelectedLocationId] = useState("");
+
+  // Data State
   const [productsMaster, setProductsMaster] = useState([]);
-  const [inventoryMap, setInventoryMap] = useState({});
   const [selectedProduct, setSelectedProduct] = useState(null);
 
   // Form State
@@ -35,35 +41,51 @@ const ExchangeModal = ({
 
   const isReplace = mode === "REPLACE";
 
+  // 1. Fetch Locations on Open
   useEffect(() => {
-    if (isOpen && deliveryOrder?.locationId) {
-      loadInventory(deliveryOrder.locationId);
+    if (isOpen) {
+      axios
+        .get(`${domain}/api/Locations`)
+        .then((res) => {
+          setLocations(res.data);
+          // Default to the original DO's location
+          if (deliveryOrder?.locationId) {
+            setSelectedLocationId(deliveryOrder.locationId);
+          } else if (res.data.length > 0) {
+            setSelectedLocationId(res.data[0].id);
+          }
+        })
+        .catch(() => toast.error("Failed to load locations."));
+
+      setSelectedProduct(null);
+      setReason("");
+      setQtyToProcess(1);
     }
-    setSelectedProduct(null);
-    setReason("");
-    setQtyToProcess(1);
   }, [isOpen, deliveryOrder]);
 
-  const loadInventory = async (locationId) => {
+  // 2. Fetch POS Pricelist when Location changes (Like the reference!)
+  const loadInventoryForLocation = useCallback(async (locId) => {
+    if (!locId) return;
     try {
       setLoading(true);
-      const [prodRes, stockRes] = await Promise.all([
-        axios.get(`${domain}/api/Products`),
-        axios.get(`${domain}/api/Products/stock-by-location/${locationId}`),
-      ]);
-      setProductsMaster(prodRes.data);
-
-      const map = {};
-      stockRes.data.forEach((item) => {
-        map[item.productId] = { qty: item.stockCount, uom: item.uomName };
-      });
-      setInventoryMap(map);
+      // We use the EXACT same API as the reference POS page
+      const res = await axios.get(
+        `${domain}/api/Products/pos-pricelist-by-location?locationId=${locId}`,
+      );
+      setProductsMaster(res.data);
       setLoading(false);
     } catch (err) {
-      toast.error("Failed to load warehouse inventory");
+      toast.error("Failed to load warehouse inventory for this location.");
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (selectedLocationId) {
+      loadInventoryForLocation(selectedLocationId);
+      setSelectedProduct(null); // Reset selection if location changes
+    }
+  }, [selectedLocationId, loadInventoryForLocation]);
 
   const handleProductSelect = (product) => {
     setSelectedProduct(product);
@@ -77,8 +99,13 @@ const ExchangeModal = ({
     try {
       let serialIds = [];
       if (selectedProduct.hasSerial) {
+        // Find the selected location name for the Serial API
+        const locName =
+          locations.find((l) => l.id === Number(selectedLocationId))
+            ?.locationName || deliveryOrder.locationName;
+
         const serialRes = await axios.get(
-          `${domain}/api/SerialNumbers/available/${selectedProduct.id}?locationName=${deliveryOrder.locationName}`,
+          `${domain}/api/SerialNumbers/available/${selectedProduct.productId}?locationName=${locName}`,
         );
         const available = serialRes.data;
         if (available.length < qtyToProcess)
@@ -92,7 +119,8 @@ const ExchangeModal = ({
           originalProductId: originalItem.productId,
           quantity: qtyToProcess,
           returnCondition: returnCondition,
-          replacementProductId: selectedProduct.id,
+          replacementProductId: selectedProduct.productId, // From POS API
+          newLocationId: Number(selectedLocationId), // Track where it came from
           newSerialNumberIds: serialIds,
           reason: reason,
           doneBy: String(currentUserId),
@@ -102,7 +130,8 @@ const ExchangeModal = ({
       } else {
         const payload = {
           deliveryOrderId: deliveryOrder.id,
-          productId: selectedProduct.id,
+          productId: selectedProduct.productId, // From POS API
+          locationId: Number(selectedLocationId),
           quantity: qtyToProcess,
           serialNumberIds: serialIds,
           reason: reason,
@@ -129,7 +158,7 @@ const ExchangeModal = ({
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl h-[80vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl h-[85vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
         {/* Header */}
         <div className="px-6 py-4 border-b flex justify-between items-center bg-white shrink-0">
           <div className="flex items-center gap-3">
@@ -158,7 +187,7 @@ const ExchangeModal = ({
         </div>
 
         <div className="flex flex-1 overflow-hidden">
-          {/* Side Step Progress - This fills the height beautifully */}
+          {/* Side Step Progress */}
           <div className="w-64 bg-slate-50 border-r p-6 flex flex-col gap-8 hidden md:flex">
             <StepIcon
               icon={<PackageCheck size={18} />}
@@ -176,21 +205,40 @@ const ExchangeModal = ({
               label="Documentation"
               active={false}
             />
-
-            <div className="mt-auto p-4 bg-white rounded-xl border border-slate-200">
-              <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">
-                Location
-              </p>
-              <p className="text-xs font-bold text-slate-700 truncate">
-                {deliveryOrder?.locationName}
-              </p>
-            </div>
           </div>
 
           {/* Main Content Area */}
           <div className="flex-1 overflow-y-auto p-8 custom-scrollbar">
             <div className="max-w-xl mx-auto space-y-10">
-              {/* Section 1: Return Details (If Replace) */}
+              {/* Step 1: Location Selection (NEW) */}
+              <section className="space-y-4">
+                <div className="flex items-center gap-2 text-slate-400">
+                  <div className="h-px flex-1 bg-slate-100"></div>
+                  <span className="text-[10px] font-black uppercase tracking-widest">
+                    Select Warehouse Location
+                  </span>
+                  <div className="h-px flex-1 bg-slate-100"></div>
+                </div>
+                <div className="relative">
+                  <MapPin
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                    size={16}
+                  />
+                  <select
+                    className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-xl text-sm font-bold bg-white focus:ring-2 focus:ring-indigo-500 outline-none transition-all cursor-pointer"
+                    value={selectedLocationId}
+                    onChange={(e) => setSelectedLocationId(e.target.value)}
+                  >
+                    {locations.map((loc) => (
+                      <option key={loc.id} value={loc.id}>
+                        {loc.locationName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </section>
+
+              {/* Step 2: Return Details (If Replace) */}
               {isReplace && (
                 <section className="space-y-4">
                   <div className="flex items-center gap-2 text-indigo-600">
@@ -202,11 +250,11 @@ const ExchangeModal = ({
                   </div>
                   <div className="bg-indigo-50/50 border border-indigo-100 rounded-xl p-5">
                     <p className="text-sm font-bold text-slate-800 mb-4">
-                      {originalItem?.productName}
+                      {originalItem?.productName || originalItem?.product?.name}
                     </p>
                     <div className="grid grid-cols-2 gap-6">
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
+                        <label className="text-[11px] font-bold text-slate-500 uppercase">
                           Qty to Swap
                         </label>
                         <input
@@ -216,17 +264,17 @@ const ExchangeModal = ({
                           onChange={(e) =>
                             setQtyToProcess(parseInt(e.target.value))
                           }
-                          className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+                          className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
+                        <label className="text-[11px] font-bold text-slate-500 uppercase">
                           Condition
                         </label>
                         <select
                           value={returnCondition}
                           onChange={(e) => setReturnCondition(e.target.value)}
-                          className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+                          className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
                         >
                           <option value="GOOD">Good (Resellable)</option>
                           <option value="BAD">Bad (Damaged)</option>
@@ -237,7 +285,7 @@ const ExchangeModal = ({
                 </section>
               )}
 
-              {/* Section 2: Search & Selection */}
+              {/* Step 3: Search & Selection */}
               <section className="space-y-4">
                 <div className="flex items-center gap-2 text-slate-400">
                   <div className="h-px flex-1 bg-slate-100"></div>
@@ -249,9 +297,8 @@ const ExchangeModal = ({
 
                 <InventorySearchFilter
                   data={productsMaster}
-                  inventoryMap={inventoryMap}
                   onSelect={handleProductSelect}
-                  isLoading={loading && productsMaster.length === 0}
+                  isLoading={loading}
                   placeholder="Search warehouse stock..."
                 />
 
@@ -280,13 +327,14 @@ const ExchangeModal = ({
                 )}
 
                 {!isReplace && selectedProduct && (
-                  <div className="w-1/3 animate-in zoom-in-95">
-                    <label className="text-[11px] font-bold text-slate-500 uppercase mb-1 block tracking-wide">
+                  <div className="w-1/3 animate-in zoom-in-95 mt-4">
+                    <label className="text-[11px] font-bold text-slate-500 uppercase mb-1 block">
                       Qty to Give
                     </label>
                     <input
                       type="number"
                       min="1"
+                      max={selectedProduct.stockCount}
                       value={qtyToProcess}
                       onChange={(e) =>
                         setQtyToProcess(parseInt(e.target.value))
@@ -297,8 +345,8 @@ const ExchangeModal = ({
                 )}
               </section>
 
-              {/* Section 3: Reason */}
-              <section className="space-y-4">
+              {/* Step 4: Reason */}
+              <section className="space-y-4 pb-10">
                 <div className="flex items-center gap-2 text-slate-400">
                   <div className="h-px flex-1 bg-slate-100"></div>
                   <span className="text-[10px] font-black uppercase tracking-widest">
@@ -309,7 +357,7 @@ const ExchangeModal = ({
                 <textarea
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-4 text-sm h-32 resize-none focus:ring-2 focus:ring-slate-300 outline-none transition-all"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-4 text-sm h-32 resize-none focus:ring-2 focus:ring-slate-300 outline-none"
                   placeholder="Type the internal reason for this transaction here..."
                 ></textarea>
               </section>
@@ -322,13 +370,9 @@ const ExchangeModal = ({
           <button
             onClick={handleSubmit}
             disabled={loading}
-            className={`px-8 py-3 rounded-xl text-sm font-bold text-white shadow-lg shadow-indigo-200 flex items-center gap-2 transition-all active:scale-95 ${
-              isReplace
-                ? "bg-indigo-600 hover:bg-indigo-700"
-                : "bg-purple-600 hover:bg-purple-700"
-            } ${loading ? "opacity-50 cursor-not-allowed" : ""}`}
+            className={`px-8 py-3 rounded-xl text-sm font-bold text-white shadow-lg flex items-center gap-2 transition-all active:scale-95 ${isReplace ? "bg-indigo-600 hover:bg-indigo-700 shadow-indigo-200" : "bg-purple-600 hover:bg-purple-700 shadow-purple-200"} ${loading ? "opacity-50 cursor-not-allowed" : ""}`}
           >
-            {loading ? "Processing..." : "Complete Transaction"}
+            {loading ? "Processing..." : "Complete Transaction"}{" "}
             {!loading && <ArrowRight size={18} />}
           </button>
         </div>
@@ -337,17 +381,12 @@ const ExchangeModal = ({
   );
 };
 
-// Helper component for the Sidebar Steps
 const StepIcon = ({ icon, label, active, completed }) => (
   <div
     className={`flex items-center gap-4 ${active ? "opacity-100" : "opacity-40"}`}
   >
     <div
-      className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${
-        active
-          ? "bg-white shadow-md text-indigo-600 ring-1 ring-slate-200"
-          : "bg-slate-200 text-slate-500"
-      } ${completed ? "bg-emerald-500 text-white" : ""}`}
+      className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${active ? "bg-white shadow-md text-indigo-600 ring-1 ring-slate-200" : "bg-slate-200 text-slate-500"} ${completed ? "bg-emerald-500 text-white" : ""}`}
     >
       {completed ? <FileText size={18} /> : icon}
     </div>

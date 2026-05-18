@@ -33,6 +33,7 @@ const KNOWN_PERMISSIONS = [
   { title: "Product Setup Access", key: "productSetup" },
   { title: "Inventory Status", key: "inventoryStatus" },
   { title: "Unit Of Measurement", key: "unitOfMeasurement" },
+  { title: "Item Types", key: "itemTypes" }, // New
   { title: "Categories", key: "categories" },
   { title: "Categories 2", key: "categories2" },
   { title: "Categories 3", key: "categories3" },
@@ -40,6 +41,10 @@ const KNOWN_PERMISSIONS = [
   { title: "Categories 5", key: "categories5" },
   { title: "Brands", key: "brands" },
   { title: "Pricelists", key: "pricelists" },
+  { title: "Logistics Personnel", key: "logisticsPersonnel" }, // New
+  { title: "Vehicles", key: "vehicles" }, // New
+  { title: "Warehouses", key: "warehouses" }, // New
+  { title: "Production Tagging", key: "productionTagging" }, // New
   { title: "Procurement Access", key: "procurement" },
   { title: "Purchase Orders", key: "purchaseOrders" },
   { title: "Goods Receipts", key: "goodsReceipts" },
@@ -47,6 +52,11 @@ const KNOWN_PERMISSIONS = [
   { title: "Sales Quotations", key: "salesQuotations" },
   { title: "Sales Orders", key: "salesOrders" },
   { title: "Delivery Orders", key: "deliveryOrders" },
+  { title: "Production", key: "production" }, // New
+  { title: "Operations Production", key: "operationsProduction" }, // New
+  { title: "Warehouse Requests", key: "warehouseRequests" }, // New
+  { title: "Warehouse Stock", key: "warehouseStock" }, // New
+  { title: "Shipment", key: "shipment" }, // New
   { title: "Returns Access", key: "returns" },
   { title: "Delivery Returns", key: "deliveryReturns" },
   { title: "Trade Returns", key: "tradeReturns" },
@@ -66,8 +76,12 @@ const KNOWN_PERMISSIONS = [
   { title: "Back Tracking Access", key: "backTracking" },
   { title: "Stock Entry (Batches)", key: "batches" },
   { title: "Serial Numbers", key: "serialNumbers" },
+  { title: "Customer Credit", key: "customerCredit" }, // New
+  { title: "Pricing Display", key: "pricingDisplay" }, // New
+  { title: "Sales Order Settings", key: "salesOrderSettings" }, // New
   { title: "Locations", key: "locations" },
   { title: "Products", key: "productList" },
+  { title: "Product BOM", key: "productBom" }, // New
   { title: "Customers", key: "customers" },
   { title: "Vendors", key: "vendors" },
   { title: "Transactions", key: "transactions" },
@@ -121,7 +135,6 @@ const DeletedRolesModal = ({ isOpen, onClose, onRestore }) => {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden">
-        {/* Header */}
         <div className="p-4 border-b border-slate-100 flex justify-between items-center">
           <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
             <div className="p-2 bg-red-50 rounded-full text-red-500">
@@ -137,7 +150,6 @@ const DeletedRolesModal = ({ isOpen, onClose, onRestore }) => {
           </button>
         </div>
 
-        {/* Search */}
         <div className="px-4 py-3 bg-slate-50/50">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
@@ -151,7 +163,6 @@ const DeletedRolesModal = ({ isOpen, onClose, onRestore }) => {
           </div>
         </div>
 
-        {/* Content */}
         <div className="flex-1 overflow-y-auto p-4 bg-slate-50/50">
           {loading ? (
             <div className="flex justify-center py-10">
@@ -166,7 +177,6 @@ const DeletedRolesModal = ({ isOpen, onClose, onRestore }) => {
             </div>
           ) : (
             <>
-              {/* Desktop Table */}
               <div className="hidden sm:block bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
                 <table className="w-full text-sm text-left text-slate-600">
                   <thead className="text-xs text-slate-500 uppercase bg-slate-50">
@@ -215,7 +225,6 @@ const DeletedRolesModal = ({ isOpen, onClose, onRestore }) => {
                 </table>
               </div>
 
-              {/* Mobile */}
               <div className="sm:hidden flex flex-col gap-3">
                 {currentItems.map((item) => (
                   <div
@@ -362,7 +371,6 @@ const UserRestriction = () => {
     <div className="min-h-screen pb-12">
       <ToastContainer position="top-right" autoClose={3000} />
 
-      {/* Header */}
       <div className="bg-white border-b border-slate-200 shadow-sm sticky top-0 z-20">
         <div className="max-w-[95%] mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -396,7 +404,6 @@ const UserRestriction = () => {
       </div>
 
       <div className="max-w-[95%] mx-auto px-4 sm:px-6 lg:px-8 mt-6">
-        {/* Stats & Search */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
           <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex items-center gap-4">
             <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl">
@@ -434,7 +441,6 @@ const UserRestriction = () => {
           </div>
         ) : (
           <>
-            {/* Desktop Table */}
             <div className="hidden md:block bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
               <table className="w-full text-sm text-left text-slate-600">
                 <thead className="text-xs text-slate-500 uppercase bg-slate-50 border-b border-slate-200">
@@ -470,7 +476,6 @@ const UserRestriction = () => {
                         </td>
                         <td className="px-6 py-4 text-right">
                           <div className="flex items-center justify-end gap-2">
-                            {/* Audit */}
                             <button
                               onClick={() => setAuditItem(role)}
                               className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
@@ -478,7 +483,6 @@ const UserRestriction = () => {
                             >
                               <Clock size={18} />
                             </button>
-                            {/* Edit */}
                             <button
                               onClick={() => handleEdit(role)}
                               className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
@@ -486,7 +490,6 @@ const UserRestriction = () => {
                             >
                               <Edit size={18} />
                             </button>
-                            {/* Soft Delete */}
                             <button
                               onClick={() => handleSoftDelete(role.id)}
                               className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
@@ -498,7 +501,6 @@ const UserRestriction = () => {
                         </td>
                       </tr>
 
-                      {/* Expanded Permissions Row */}
                       {expandedRows[role.id] && (
                         <tr>
                           <td
@@ -562,7 +564,6 @@ const UserRestriction = () => {
               />
             </div>
 
-            {/* Mobile Cards */}
             <div className="md:hidden flex flex-col gap-3">
               {paginatedRoles.map((role) => (
                 <div
@@ -664,7 +665,6 @@ const UserRestriction = () => {
         )}
       </div>
 
-      {/* Add/Edit Modal */}
       {isOpen && (
         <AddRestriction
           isOpen={isOpen}
@@ -677,7 +677,6 @@ const UserRestriction = () => {
         />
       )}
 
-      {/* History Modal */}
       <DeletedRolesModal
         isOpen={isHistoryModalVisible}
         onClose={() => {
@@ -687,7 +686,6 @@ const UserRestriction = () => {
         onRestore={handleRestore}
       />
 
-      {/* Audit Modal */}
       <AuditInfoModal
         isOpen={!!auditItem}
         onClose={() => setAuditItem(null)}

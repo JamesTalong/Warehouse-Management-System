@@ -45,7 +45,7 @@ const SearchableFilter = ({
   };
 
   const filteredData = data.filter((item) =>
-    item[dataKey].toLowerCase().includes(searchTerm.toLowerCase())
+    item[dataKey].toLowerCase().includes(searchTerm.toLowerCase()),
   );
 
   return (

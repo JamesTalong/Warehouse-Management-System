@@ -29,6 +29,7 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
     tinNumber: "",
     rfid: "",
     ewt: false,
+    priceType: "", // ← ADDED
     terms: "",
     salesman: "",
     cor: null,
@@ -57,6 +58,7 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
           tinNumber: customerToEdit.tinNumber || "",
           rfid: customerToEdit.rfid || "",
           ewt: customerToEdit.ewt === true,
+          priceType: customerToEdit.priceType || "", // ← ADDED
           terms: customerToEdit.terms || "",
           salesman: customerToEdit.salesman || "",
           cor: null,
@@ -73,6 +75,8 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
 
           setFormData((prev) => ({
             ...prev,
+            priceType:
+              fullData.priceType || fullData.PriceType || prev.priceType, // ← ADDED
             terms: fullData.terms || fullData.Terms || prev.terms,
             salesman: fullData.salesman || fullData.Salesman || prev.salesman,
           }));
@@ -100,6 +104,7 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
           tinNumber: "",
           rfid: "",
           ewt: false,
+          priceType: "", // ← ADDED
           terms: "",
           salesman: "",
           cor: null,
@@ -419,6 +424,56 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
                   />
                 </div>
 
+                {/* ── Price Type (NEW) ── */}
+                <div>
+                  <label htmlFor="priceType" className={labelStyle}>
+                    Price Type <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    id="priceType"
+                    className={`mt-1 border rounded-md px-3 py-2 text-sm w-full focus:outline-none focus:ring-1 focus:ring-indigo-500 transition duration-200 bg-white shadow-sm ${
+                      !formData.priceType
+                        ? "border-amber-300 text-amber-700"
+                        : "border-gray-300 text-gray-700"
+                    }`}
+                    value={formData.priceType}
+                    onChange={handleInputChange}
+                    required
+                  >
+                    <option value="" disabled>
+                      Select Price Type
+                    </option>
+                    <option value="vatEx">VAT Exclusive</option>
+                    <option value="vatInc">VAT Inclusive</option>
+                    <option value="reseller">Reseller</option>
+                    <option value="zeroRated">Zero Rated</option>
+                  </select>
+                </div>
+
+                {/* ── Terms ── */}
+                <div>
+                  <label htmlFor="terms" className={labelStyle}>
+                    Terms
+                  </label>
+                  <select
+                    id="terms"
+                    className={`mt-1 border rounded-md px-3 py-2 text-sm w-full focus:outline-none focus:ring-1 focus:ring-indigo-500 transition duration-200 bg-white shadow-sm ${
+                      !formData.terms
+                        ? "border-slate-200 text-slate-400"
+                        : "border-gray-300 text-gray-700"
+                    }`}
+                    value={formData.terms}
+                    onChange={handleInputChange}
+                  >
+                    <option value="">Select Terms</option>
+                    {TERMS_OPTIONS.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 {/* ── TIN ── */}
                 <div>
                   <label htmlFor="tinNumber" className={labelStyle}>
@@ -460,31 +515,7 @@ const AddCustomer = ({ onClose, refreshData, customerToEdit }) => {
                   </div>
                 </div>
 
-                {/* ── Terms (NEW) ── */}
-                <div>
-                  <label htmlFor="terms" className={labelStyle}>
-                    Terms
-                  </label>
-                  <select
-                    id="terms"
-                    className={`mt-1 border rounded-md px-3 py-2 text-sm w-full focus:outline-none focus:ring-1 focus:ring-indigo-500 transition duration-200 bg-white shadow-sm ${
-                      !formData.terms
-                        ? "border-slate-200 text-slate-400"
-                        : "border-gray-300 text-gray-700"
-                    }`}
-                    value={formData.terms}
-                    onChange={handleInputChange}
-                  >
-                    <option value="">Select Terms</option>
-                    {TERMS_OPTIONS.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* ── Salesman (NEW) ── */}
+                {/* ── Salesman ── */}
                 <div>
                   <label htmlFor="salesman" className={labelStyle}>
                     Salesman

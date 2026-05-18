@@ -335,7 +335,7 @@ const AddGoodsReceipt = ({ onClose, refreshData }) => {
   const handleQuantityChange = (index, value) => {
     const lines = [...formData.goodsReceiptLines];
     const max = lines[index].remainingQuantity;
-    let newQty = parseInt(value) || 0;
+    let newQty = value === "" ? "" : parseInt(value) || 0;
 
     if (newQty < 0) newQty = 0;
     if (max === 0) newQty = 0;
@@ -726,6 +726,19 @@ const AddGoodsReceipt = ({ onClose, refreshData }) => {
                             onChange={(e) =>
                               handleQuantityChange(index, e.target.value)
                             }
+                            onFocus={() => {
+                              if (line.quantityReceived === 0) {
+                                handleQuantityChange(index, "");
+                              }
+                            }}
+                            onBlur={(e) => {
+                              if (
+                                e.target.value === "" ||
+                                e.target.value === null
+                              ) {
+                                handleQuantityChange(index, 0);
+                              }
+                            }}
                             className={`w-24 text-center rounded border-gray-300 focus:ring-indigo-500 focus:border-indigo-500 font-bold text-gray-800 ${
                               isFullyReceived
                                 ? "bg-gray-200 cursor-not-allowed text-gray-400 border-gray-200"

@@ -7,7 +7,7 @@ import { useDispatch } from "react-redux";
 // --- New: Import Icons ---
 import { FiUser, FiLock, FiEye, FiEyeOff } from "react-icons/fi";
 
-import logo from "../../Images/logo.png";
+import logo from "../../Images/logo2.png";
 import { domain } from "../../security";
 import Loader from "../../components/loader/Loader";
 import { SET_ACTIVE_USER } from "../../redux/IchthusSlice";
@@ -130,7 +130,7 @@ const SignIn = () => {
             <div className="text-center">
               <img className="mx-auto h-20 w-auto" src={logo} alt="Logo" />
               <h2 className="mt-6 text-3xl font-extrabold text-gray-900">
-                POINT7VEN
+                Point 7
               </h2>
               <p className="mt-2 text-sm text-gray-600">
                 Welcome back! Please enter your details.

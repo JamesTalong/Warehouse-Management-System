@@ -1,13 +1,12 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
-import { Search, X, Package, Loader2 } from "lucide-react"; // Added Loader2
+import { Search, X, Package, Loader2 } from "lucide-react";
 
 const InventorySearchFilter = ({
   data,
-  inventoryMap,
   onSelect,
   disabled,
   placeholder,
-  isLoading, // New prop for loading state
+  isLoading,
 }) => {
   const [searchTerm, setSearchTerm] = useState("");
   const [isSearchActive, setIsSearchActive] = useState(false);
@@ -16,21 +15,18 @@ const InventorySearchFilter = ({
   const filteredData = useMemo(() => {
     if (disabled || !data || isLoading) return [];
 
-    // Only show items with stock > 0
-    const availableItems = data.filter((p) => {
-      const stockInfo = inventoryMap[p.id];
-      return stockInfo && stockInfo.qty > 0;
-    });
+    // The data array coming from pos-pricelist already has stockCount!
+    const availableItems = data.filter((p) => p.stockCount > 0);
 
     if (!searchTerm.trim()) return availableItems;
 
     const lowerTerm = searchTerm.toLowerCase();
     return availableItems.filter(
       (p) =>
-        p.productName.toLowerCase().includes(lowerTerm) ||
+        (p.productName && p.productName.toLowerCase().includes(lowerTerm)) ||
         (p.itemCode && p.itemCode.toLowerCase().includes(lowerTerm)),
     );
-  }, [data, inventoryMap, searchTerm, disabled, isLoading]);
+  }, [data, searchTerm, disabled, isLoading]);
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -48,7 +44,6 @@ const InventorySearchFilter = ({
     setIsSearchActive(false);
   };
 
-  // 1. Loading State Display
   if (isLoading) {
     return (
       <div className="w-full animate-pulse">
@@ -64,7 +59,7 @@ const InventorySearchFilter = ({
   return (
     <div className="w-full relative" ref={wrapperRef}>
       <label className="block text-xs font-bold text-gray-500 uppercase mb-2">
-        Select New Product
+        Select Product
       </label>
       <div className="relative">
         <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
@@ -94,42 +89,38 @@ const InventorySearchFilter = ({
           </button>
         )}
 
-        {/* 2. Z-INDEX FIX: Added z-[100] to ensure it sits above modal overlays */}
         {isSearchActive && !disabled && (
           <div className="absolute z-[100] mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-2xl max-h-60 overflow-y-auto">
             {filteredData.length > 0 ? (
               <ul className="divide-y divide-gray-100">
-                {filteredData.map((p) => {
-                  const stockInfo = inventoryMap[p.id];
-                  return (
-                    <li
-                      key={p.id}
-                      onClick={() => handleSelectItem(p)}
-                      className="flex justify-between items-center px-4 py-3 text-sm text-gray-800 hover:bg-emerald-50 cursor-pointer transition-colors"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="p-1.5 bg-gray-100 rounded text-gray-500">
-                          <Package size={16} />
-                        </div>
-                        <div className="flex flex-col">
-                          <span className="font-bold text-gray-800">
-                            {p.productName}
-                          </span>
-                          <span className="text-[10px] text-gray-400">
-                            {p.itemCode}
-                          </span>
-                        </div>
+                {filteredData.map((p) => (
+                  <li
+                    key={p.uniqueId || p.productId} // From POS API
+                    onClick={() => handleSelectItem(p)}
+                    className="flex justify-between items-center px-4 py-3 text-sm text-gray-800 hover:bg-emerald-50 cursor-pointer transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="p-1.5 bg-gray-100 rounded text-gray-500">
+                        <Package size={16} />
                       </div>
-                      <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded">
-                        {stockInfo?.qty} {stockInfo?.uom}
-                      </span>
-                    </li>
-                  );
-                })}
+                      <div className="flex flex-col">
+                        <span className="font-bold text-gray-800">
+                          {p.productName}
+                        </span>
+                        <span className="text-[10px] text-gray-400 font-mono">
+                          {p.itemCode}
+                        </span>
+                      </div>
+                    </div>
+                    <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded">
+                      {p.stockCount} {p.uomName}
+                    </span>
+                  </li>
+                ))}
               </ul>
             ) : (
               <div className="px-4 py-3 text-xs text-gray-500 text-center">
-                No available items found.
+                No available items found in this location.
               </div>
             )}
           </div>

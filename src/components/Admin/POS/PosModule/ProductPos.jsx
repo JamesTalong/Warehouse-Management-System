@@ -14,6 +14,7 @@ import {
   triggerRefresh,
   selectUserID,
   selectFullName,
+  selectWithSalesQuotation,
 } from "../../../../redux/IchthusSlice";
 import TotalPos from "./TotalPos";
 import { useReactToPrint } from "react-to-print";
@@ -52,6 +53,7 @@ const ProductPos = ({ isCheckoutView, onBackToProducts }) => {
   const userID = useSelector(selectUserID);
   const fullName = useSelector(selectFullName);
   const lastModifiedProduct = useSelector(selectLastModifiedProduct);
+  const withSalesQuotation = useSelector(selectWithSalesQuotation);
 
   // --- UI State ---
   const [viewMode, setViewMode] = useState("cart");
@@ -271,10 +273,8 @@ const ProductPos = ({ isCheckoutView, onBackToProducts }) => {
   // --- NEW: FETCH FULL QUOTATION FOR PRINTING ---
   const fetchQuotationData = async (id) => {
     try {
-      // We fetch via GET because the POST response doesn't include the joined Customer/Location data
       const response = await axios.get(`${domain}/api/SalesQuotations/${id}`);
       setQuotePrintData(response.data);
-      // Wait a moment for state to update and barcode to render
       setTimeout(() => {
         handlePrintQuote();
       }, 500);
@@ -287,6 +287,11 @@ const ProductPos = ({ isCheckoutView, onBackToProducts }) => {
   const handleSalesQuotation = async (shouldPrint) => {
     if (posProducts.length === 0) {
       alert("Cart is empty.");
+      return;
+    }
+
+    if (!selectedCustomer?.customerId) {
+      alert("Please select a customer before saving a Sales Quotation.");
       return;
     }
 
@@ -323,15 +328,24 @@ const ProductPos = ({ isCheckoutView, onBackToProducts }) => {
         alert("Sales Quotation Saved Successfully!");
 
         if (shouldPrint) {
-          // Use the ID from the response to fetch full details
+          // Fetch full quotation data for printing BEFORE clearing state
           await fetchQuotationData(response.data.id);
         }
+
+        // Clear cart and close the POS modal
+        dispatch(resetPos());
+        setPurchasedSerials({});
+        setHasVat(false);
+        setHasEwt(false);
+        setViewMode("cart");
+        onBackToProducts();
       }
     } catch (error) {
       console.error("Quotation Error", error);
       alert("Failed to save quotation.");
     }
   };
+
   // --- Save Logic (Transactions - UNCHANGED) ---
   const createCustomerTransactionData = () => {
     if (!selectedCustomer) return { customerData: null, transactionData: null };
@@ -451,9 +465,9 @@ const ProductPos = ({ isCheckoutView, onBackToProducts }) => {
           subtotal: p.quantity * p.price - (p.discount || 0),
           vatType: p.vatType,
           discountValue: p.discount || 0,
-          uomId: p.uomId, // Saved in Redux
-          uom: p.uom, // Saved in Redux
-          conversionRate: p.conversionRate, // Saved in Redux
+          uomId: p.uomId,
+          uom: p.uom,
+          conversionRate: p.conversionRate,
           serialNumbers:
             p.finalSerialIds.length > 0
               ? [{ productId: p.productId, serialNumbers: p.finalSerialIds }]
@@ -764,22 +778,24 @@ const ProductPos = ({ isCheckoutView, onBackToProducts }) => {
                   </div>
 
                   <div className="flex flex-col gap-3 mt-4">
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        onClick={() => handleSalesQuotation(false)}
-                        className="bg-orange-100 hover:bg-orange-200 text-orange-700 font-bold py-3 rounded-xl transition-colors flex flex-col items-center justify-center text-xs"
-                      >
-                        <FileText size={18} className="mb-1" />
-                        Save Quote
-                      </button>
-                      <button
-                        onClick={() => handleSalesQuotation(true)}
-                        className="bg-orange-100 hover:bg-orange-200 text-orange-700 font-bold py-3 rounded-xl transition-colors flex flex-col items-center justify-center text-xs"
-                      >
-                        <Printer size={18} className="mb-1" />
-                        Quote & Print
-                      </button>
-                    </div>
+                    {withSalesQuotation && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          onClick={() => handleSalesQuotation(false)}
+                          className="bg-orange-100 hover:bg-orange-200 text-orange-700 font-bold py-3 rounded-xl transition-colors flex flex-col items-center justify-center text-xs"
+                        >
+                          <FileText size={18} className="mb-1" />
+                          Save Quote
+                        </button>
+                        <button
+                          onClick={() => handleSalesQuotation(true)}
+                          className="bg-orange-100 hover:bg-orange-200 text-orange-700 font-bold py-3 rounded-xl transition-colors flex flex-col items-center justify-center text-xs"
+                        >
+                          <Printer size={18} className="mb-1" />
+                          Quote & Print
+                        </button>
+                      </div>
+                    )}
 
                     <button
                       onClick={() => saveCustomerAndTransaction(true)}

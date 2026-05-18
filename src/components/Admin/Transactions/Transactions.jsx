@@ -231,7 +231,6 @@ const Transactions = () => {
     let data = [...transactionData];
 
     // 1. APPLY LOCAL LOCATION FILTER FOR "MY" VIEW
-    // "All" view is filtered by server (fetchData), but "My" view fetches all and filters locally here.
     if (transactionView === "my" && mySelectedLocation) {
       data = data.filter(
         (t) => t.locationId?.toString() === mySelectedLocation.toString(),
@@ -244,6 +243,7 @@ const Transactions = () => {
       data = data.filter(
         (t) =>
           t.customer?.customerName?.toLowerCase().includes(lowerTerm) ||
+          t.transactionNumber?.toLowerCase().includes(lowerTerm) || // Allow searching by T-00...
           t.id.toString().includes(lowerTerm) ||
           t.fullName?.toLowerCase().includes(lowerTerm),
       );
@@ -459,7 +459,7 @@ const Transactions = () => {
                     >
                       <td className="px-6 py-4 align-middle">
                         <span className="font-bold text-slate-800 text-lg block">
-                          #{item.id}
+                          {item.transactionNumber || `#${item.id}`}
                         </span>
                         {item.isVoid && <VoidIndicator />}
                         <div className="text-xs text-slate-500 mt-1 flex items-center gap-1">
@@ -570,7 +570,7 @@ const Transactions = () => {
                   <div className="flex justify-between items-start mb-2">
                     <div>
                       <span className="font-bold text-lg text-slate-800">
-                        #{item.id}
+                        {item.transactionNumber || `#${item.id}`}
                       </span>
                       {item.isVoid && (
                         <span className="text-red-600 text-xs font-bold uppercase ml-2">

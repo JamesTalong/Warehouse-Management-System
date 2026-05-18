@@ -15,6 +15,7 @@ import {
   RotateCcw,
   XCircle,
   Clock,
+  Key,
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -249,6 +250,11 @@ const AllUsers = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [filteredUsers, setFilteredUsers] = useState([]);
 
+  // Reset Password State
+  const [isResetModalVisible, setIsResetModalVisible] = useState(false);
+  const [userToReset, setUserToReset] = useState(null);
+  const [resetting, setResetting] = useState(false);
+
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
@@ -303,6 +309,33 @@ const AllUsers = () => {
       fetchData();
     } catch {
       toast.error("Failed to restore user.");
+    }
+  };
+
+  const handleResetPassword = async () => {
+    if (!userToReset) return;
+
+    try {
+      setResetting(true);
+      // We pass the same required properties similar to edit but enforcing "password"
+      const payload = {
+        EmployeeId: Number(userToReset.employeeId),
+        RoleId: Number(userToReset.roleId),
+        UserID: currentUserID,
+        Password: "password",
+      };
+
+      await axios.put(`${domain}/api/Users/${userToReset.id}`, payload);
+      toast.success(
+        `Password for @${userToReset.userName} successfully reset to default.`,
+      );
+      setIsResetModalVisible(false);
+      setUserToReset(null);
+      fetchData();
+    } catch (error) {
+      toast.error("Failed to reset user password.");
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -432,6 +465,17 @@ const AllUsers = () => {
                           >
                             <Clock size={18} />
                           </button>
+                          {/* Reset Password */}
+                          <button
+                            onClick={() => {
+                              setUserToReset(user);
+                              setIsResetModalVisible(true);
+                            }}
+                            className="p-2 text-slate-400 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition-colors"
+                            title="Reset Password to Default"
+                          >
+                            <Key size={18} />
+                          </button>
                           {/* Edit */}
                           <button
                             onClick={() => {
@@ -504,12 +548,21 @@ const AllUsers = () => {
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-50">
+                  <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-50 flex-wrap">
                     <button
                       onClick={() => setAuditItem(user)}
                       className="text-xs font-semibold text-amber-500 hover:text-amber-700 flex items-center gap-1"
                     >
                       <Clock size={14} /> Audit
+                    </button>
+                    <button
+                      onClick={() => {
+                        setUserToReset(user);
+                        setIsResetModalVisible(true);
+                      }}
+                      className="text-xs font-semibold text-sky-600 hover:text-sky-800 flex items-center gap-1"
+                    >
+                      <Key size={14} /> Reset Pwd
                     </button>
                     <button
                       onClick={() => {
@@ -557,6 +610,47 @@ const AllUsers = () => {
           refreshData={fetchData}
           userToEdit={userToEdit}
         />
+      )}
+
+      {/* Reset Password Modal */}
+      {isResetModalVisible && userToReset && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm flex flex-col overflow-hidden p-6 text-center">
+            <div className="mx-auto flex items-center justify-center h-14 w-14 rounded-full bg-sky-100 mb-4 text-sky-600">
+              <Key size={28} />
+            </div>
+            <h3 className="text-xl font-bold text-slate-800 mb-2">
+              Reset Password
+            </h3>
+            <p className="text-sm text-slate-500 mb-6">
+              Are you sure you want to reset the password for{" "}
+              <span className="font-semibold text-slate-700">
+                @{userToReset.userName}
+              </span>{" "}
+              to the default password{" "}
+              <span className="font-mono font-bold bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
+                password
+              </span>
+              ?
+            </p>
+            <div className="flex gap-3 w-full">
+              <button
+                onClick={() => setIsResetModalVisible(false)}
+                className="flex-1 px-4 py-2.5 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition font-medium"
+                disabled={resetting}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleResetPassword}
+                className="flex-1 px-4 py-2.5 bg-sky-600 text-white rounded-xl hover:bg-sky-700 transition font-medium flex justify-center items-center"
+                disabled={resetting}
+              >
+                {resetting ? "Resetting..." : "Confirm"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* History Modal */}

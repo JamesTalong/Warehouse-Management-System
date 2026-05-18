@@ -20,6 +20,7 @@ import {
   RotateCcw,
   XCircle,
   Clock,
+  RefreshCw,
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -28,12 +29,102 @@ import AddCustomer from "./AddCustomer";
 import ViewCustomer from "./ViewCustomer";
 import AuditInfoModal, { buildAuditRows } from "../../../shared/AuditInfoModal";
 import Pagination from "../../Pagination";
-import { domain } from "../../../../security";
+import { domain, domainAccounting } from "../../../../security";
 import { selectUserID } from "../../../../redux/IchthusSlice";
 
 const formatDate = (dateString) => {
   if (!dateString) return "-";
   return format(new Date(dateString), "MMM dd, yyyy");
+};
+
+// ==========================================
+// FORMATTER FOR BALANCE
+// ==========================================
+const formatCurrency = (amount) => {
+  return new Intl.NumberFormat("en-PH", {
+    style: "currency",
+    currency: "PHP",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amount || 0);
+};
+
+// ==========================================
+// SYNC CONFIRMATION MODAL
+// ==========================================
+const SyncConfirmModal = ({
+  isOpen,
+  onClose,
+  onConfirm,
+  customerCount,
+  syncing,
+}) => {
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col transform transition-all">
+        {/* Header */}
+        <div className="p-4 border-b border-slate-100 flex justify-between items-center bg-white">
+          <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+            <div className="p-2 bg-emerald-50 rounded-full text-emerald-600">
+              <RefreshCw size={18} className={syncing ? "animate-spin" : ""} />
+            </div>
+            Sync to Accounting
+          </h2>
+          <button
+            onClick={onClose}
+            disabled={syncing}
+            className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-50 rounded-full transition disabled:opacity-50"
+          >
+            <XCircle size={22} />
+          </button>
+        </div>
+
+        {/* Content */}
+        <div className="p-5 bg-slate-50/50">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 mb-2">
+            <p className="text-sm text-slate-600 leading-relaxed text-center">
+              Are you sure you want to sync <br />
+              <strong className="text-xl text-emerald-600">
+                {customerCount}
+              </strong>{" "}
+              <br />
+              customers to the Accounting system?
+            </p>
+            <p className="text-xs text-slate-400 text-center mt-3">
+              This will securely push all current customer data to the
+              centralized accounting database.
+            </p>
+          </div>
+
+          {/* Footer Actions */}
+          <div className="flex justify-end gap-3 pt-5">
+            <button
+              onClick={onClose}
+              disabled={syncing}
+              className="px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={onConfirm}
+              disabled={syncing}
+              className="px-4 py-2 flex items-center gap-2 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors shadow-sm disabled:opacity-70"
+            >
+              {syncing ? (
+                <>
+                  <RefreshCw size={16} className="animate-spin" /> Syncing...
+                </>
+              ) : (
+                "Confirm Sync"
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 };
 
 // ==========================================
@@ -254,7 +345,7 @@ const DeletedHistoryModal = ({ isOpen, onClose, onRestore }) => {
 };
 
 // ==========================================
-// MOBILE CARD
+// MOBILE CARD (IMPROVED BALANCE BLOCK)
 // ==========================================
 const CustomerCard = ({ customer, onView, onEdit, onDelete, onAudit }) => (
   <div className="bg-white p-4 rounded-lg shadow-sm border border-slate-200">
@@ -270,14 +361,40 @@ const CustomerCard = ({ customer, onView, onEdit, onDelete, onAudit }) => (
           <span className="text-[10px] font-mono text-slate-400 block">
             {customer.customerCode}
           </span>
-          <span className="text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
-            {customer.customerType}
-          </span>
+          <div className="flex gap-1 flex-wrap mt-0.5">
+            <span className="text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full inline-block">
+              {customer.customerType}
+            </span>
+            {customer.priceType && (
+              <span className="text-xs text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full inline-block">
+                {customer.priceType}
+              </span>
+            )}
+          </div>
         </div>
       </div>
     </div>
 
-    <div className="space-y-2 text-sm text-slate-600 mb-3">
+    {/* IMPROVED BALANCE BLOCK */}
+    <div className="mb-4 bg-slate-50 rounded-xl border border-slate-100 p-3">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <CreditCard size={16} className="text-slate-400" />
+          <span className="text-xs font-medium text-slate-500 uppercase tracking-wide">
+            Available Credit
+          </span>
+        </div>
+        <span
+          className={`text-base font-bold ${
+            customer.availableBalance < 0 ? "text-red-600" : "text-emerald-600"
+          }`}
+        >
+          {formatCurrency(customer.availableBalance)}
+        </span>
+      </div>
+    </div>
+
+    <div className="space-y-2 text-sm text-slate-600 mb-3 border-t border-slate-100 pt-3">
       <div className="flex items-center gap-2">
         <Mail size={14} className="text-slate-400" />
         <span className="truncate">{customer.email || "N/A"}</span>
@@ -312,13 +429,15 @@ const CustomerCard = ({ customer, onView, onEdit, onDelete, onAudit }) => (
       </div>
     </div>
 
-    <div className="flex gap-2 pt-3 border-t border-slate-100">
+    {/* Actions */}
+    <div className="flex gap-2 pt-3 border-t border-slate-100 flex-wrap">
       <button
         onClick={() => onAudit(customer)}
         className="flex-1 py-2 border border-amber-100 text-amber-600 rounded hover:bg-amber-50 text-xs font-medium flex justify-center items-center gap-1"
       >
         <Clock size={14} /> Audit
       </button>
+
       <button
         onClick={() => onView(customer.id)}
         className="flex-1 py-2 border border-blue-100 text-blue-600 rounded hover:bg-blue-50 text-xs font-medium flex justify-center items-center gap-1"
@@ -355,6 +474,10 @@ const AllCustomers = () => {
   const [customerToViewId, setCustomerToViewId] = useState(null);
   const [isHistoryModalVisible, setIsHistoryModalVisible] = useState(false);
   const [auditItem, setAuditItem] = useState(null);
+
+  // Sync state
+  const [isSyncModalVisible, setIsSyncModalVisible] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   const [viewMode, setViewMode] = useState("Walk-In");
   const [searchQuery, setSearchQuery] = useState("");
@@ -426,6 +549,62 @@ const AllCustomers = () => {
     }
   };
 
+  // ==========================================
+  // SYNC ACTION LOGIC
+  // ==========================================
+  const handleSyncToAccounting = async () => {
+    if (!customerData || customerData.length === 0) {
+      toast.error("No customers available to sync.");
+      return;
+    }
+
+    try {
+      setIsSyncing(true);
+
+      const payload = customerData.map((c) => {
+        const numericUserId = currentUserID ? parseInt(currentUserID, 10) : 0;
+
+        return {
+          customerId: c.customerCode || c.id?.toString() || "",
+          name1: c.customerName || "",
+          name2: c.businessStyle || "",
+          street: c.address || "",
+          cityId: c.cityId || "",
+          districtId: c.districtId || "",
+          countryId: c.countryId || "",
+          regionId: c.regionId || "",
+          zip: c.zipCode || c.zip || "",
+          mobile: c.contactNumber || c.mobile || "",
+          telephone: c.telephone || "",
+          tin: c.tinNumber || c.tin || "",
+          fax: c.fax || "",
+          email: c.email || "",
+          searchTerm: c.customerType || c.contactPerson || "",
+          isEWT: !!c.ewt,
+          certificateOfRegistration: c.certificateOfRegistration || "",
+          createdDate: c.createdDate || new Date().toISOString(),
+          createdBy: isNaN(numericUserId) ? 0 : numericUserId,
+        };
+      });
+
+      const endpoint = `${domainAccounting}/api/Customer/bulk`;
+
+      await axios.post(endpoint, payload, {
+        headers: { "Content-Type": "application/json" },
+      });
+
+      toast.success(
+        `Successfully synced ${payload.length} customers to Accounting!`,
+      );
+      setIsSyncModalVisible(false);
+    } catch (error) {
+      console.error("Accounting Sync Error:", error);
+      toast.error("Failed to sync customers to Accounting.");
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
   // --- Modal Handlers ---
   const openModal = (customer = null) => {
     setCustomerToEdit(customer);
@@ -472,7 +651,15 @@ const AllCustomers = () => {
                 Manage walk-in customers and corporate clients.
               </p>
             </div>
-            <div className="flex gap-3 w-full md:w-auto">
+            <div className="flex flex-wrap gap-3 w-full md:w-auto">
+              <button
+                onClick={() => setIsSyncModalVisible(true)}
+                className="flex-1 md:flex-none flex justify-center items-center gap-2 bg-emerald-50 border border-emerald-200 text-emerald-600 hover:bg-emerald-100 text-sm font-medium px-4 py-2.5 rounded-xl transition-all"
+              >
+                <RefreshCw size={18} />
+                <span>Sync to Accounting</span>
+              </button>
+
               <button
                 onClick={() => setIsHistoryModalVisible(true)}
                 className="flex-1 md:flex-none flex justify-center items-center gap-2 bg-slate-50 border border-slate-200 text-slate-600 hover:bg-slate-100 text-sm font-medium px-4 py-2.5 rounded-xl transition-all"
@@ -564,6 +751,7 @@ const AllCustomers = () => {
                     <th className="px-6 py-4 font-semibold">Email</th>
                     <th className="px-6 py-4 font-semibold">TIN</th>
                     <th className="px-6 py-4 font-semibold text-center">EWT</th>
+                    <th className="px-6 py-4 font-semibold">Credit Balance</th>
                     <th className="px-6 py-4 font-semibold">Created Info</th>
                     <th className="px-6 py-4 font-semibold text-right">
                       Actions
@@ -580,8 +768,16 @@ const AllCustomers = () => {
                         <div className="text-[10px] font-mono text-slate-400">
                           {item.customerCode}
                         </div>
-                        <div className="text-xs text-slate-400 mt-0.5">
-                          {item.businessStyle || item.customerType}
+                        <div className="text-xs text-slate-400 mt-0.5 mb-1 flex items-center gap-1">
+                          <span>{item.businessStyle || item.customerType}</span>
+                          {item.priceType && (
+                            <>
+                              <span>•</span>
+                              <span className="text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">
+                                {item.priceType}
+                              </span>
+                            </>
+                          )}
                         </div>
                       </td>
                       <td className="px-6 py-4">
@@ -604,6 +800,20 @@ const AllCustomers = () => {
                           {item.ewt ? "Yes" : "No"}
                         </span>
                       </td>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-2">
+                          <CreditCard size={14} className="text-slate-400" />
+                          <span
+                            className={`font-semibold ${
+                              item.availableBalance < 0
+                                ? "text-red-600"
+                                : "text-emerald-600"
+                            }`}
+                          >
+                            {formatCurrency(item.availableBalance)}
+                          </span>
+                        </div>
+                      </td>
                       <td className="px-6 py-4 text-xs">
                         <div className="flex flex-col">
                           <span className="font-semibold text-slate-700">
@@ -616,7 +826,6 @@ const AllCustomers = () => {
                       </td>
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-2">
-                          {/* Audit */}
                           <button
                             onClick={() => setAuditItem(item)}
                             className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
@@ -624,6 +833,7 @@ const AllCustomers = () => {
                           >
                             <Clock size={18} />
                           </button>
+
                           <button
                             onClick={() => openViewModal(item.id)}
                             className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
@@ -652,7 +862,7 @@ const AllCustomers = () => {
                   {currentCustomers.length === 0 && (
                     <tr>
                       <td
-                        colSpan="6"
+                        colSpan="7"
                         className="px-6 py-10 text-center text-slate-400"
                       >
                         No customers found matching your search.
@@ -701,6 +911,15 @@ const AllCustomers = () => {
           </>
         )}
       </div>
+
+      {/* Sync Confirm Modal */}
+      <SyncConfirmModal
+        isOpen={isSyncModalVisible}
+        onClose={() => setIsSyncModalVisible(false)}
+        onConfirm={handleSyncToAccounting}
+        customerCount={customerData.length}
+        syncing={isSyncing}
+      />
 
       {/* Add/Edit Modal */}
       {isModalVisible && (
